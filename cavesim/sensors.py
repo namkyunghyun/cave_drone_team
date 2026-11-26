@@ -3,14 +3,43 @@
 Every sensor is body-fixed: when the drone tilts to accelerate, the LiDAR, IMU and
 rangefinder tilt with it. Frames: body x forward, y left, z up; R maps body -> world.
 """
+import os
+import tempfile
+
 import numpy as np
 
 from . import config as C
 
-CAVE_GROUP, DRONE_GROUP = 1, 2
-# Threads for a LiDAR sweep's ray batch. Keep 1: on Windows any value above 1 (or 0 = all cores)
-# made PyBullet hang as soon as two simulations ran at the same time.
-RAY_THREADS = 1   # sensors see rock and drones; course fences (group 4) stay invisible
+CAVE_GROUP, DRONE_GROUP = 1, 2   # sensors see rock and drones; course fences (group 4) stay invisible
+# Threads for a LiDAR sweep's ray batch. On Windows two simulations running at the same time, each
+# with more than 1 (or 0 = all cores), hang PyBullet; one on all cores beside others on 1 does not.
+# So only the simulation holding an OS file lock gets all cores (2-3x faster sweeps, the same hits);
+# the others take 1. The OS drops the lock when the process ends, crashed or not.
+# None = decide on the first sweep (ray_threads); CAVESIM_RAY_THREADS=1 forces one thread.
+RAY_THREADS = None
+_ray_lock = None
+
+
+def ray_threads():
+    global RAY_THREADS, _ray_lock
+    if RAY_THREADS is None:
+        RAY_THREADS = 1
+        if os.environ.get("CAVESIM_RAY_THREADS"):
+            RAY_THREADS = int(os.environ["CAVESIM_RAY_THREADS"])
+            return RAY_THREADS
+        try:
+            f = open(os.path.join(tempfile.gettempdir(), "cavesim_ray_threads.lock"), "a+")
+            f.seek(0)
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _ray_lock, RAY_THREADS = f, 0          # keep the file open: closing it frees the lock
+        except OSError:
+            print("[cavesim] another simulation is using all cores for LiDAR rays: this one uses 1 thread")
+    return RAY_THREADS
 
 
 def rot_z(a):
@@ -81,7 +110,7 @@ class Lidar:
         end = (P + dirs_w * lp.max_range).tolist()
         hits = []
         for i in range(0, len(start), 16000):
-            hits += pb.rayTestBatch(start[i:i + 16000], end[i:i + 16000], numThreads=RAY_THREADS,
+            hits += pb.rayTestBatch(start[i:i + 16000], end[i:i + 16000], numThreads=ray_threads(),
                                     collisionFilterMask=CAVE_GROUP | DRONE_GROUP)
         obj = np.fromiter((h[0] for h in hits), int, len(hits))
         frac = np.fromiter((h[2] for h in hits), float, len(hits))
