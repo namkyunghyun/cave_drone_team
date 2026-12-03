@@ -1,0 +1,6 @@
+seed,success,lap_time_s,rescued_at_s,collisions,worst_hit_ms,crashed
+0,True,635.5,317.4,4,0.95,False
+1,True,641.0,325.2,4,0.95,False
+2,True,633.3,290.9,5,1.42,False
+3,True,877.4,405.8,11,1.06,False
+4,True,647.8,328.8,2,0.63,False
