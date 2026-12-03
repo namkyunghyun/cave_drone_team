@@ -1,0 +1,22 @@
+{
+ "case": "F_PID",
+ "kp": 0.8,
+ "ki": 0.05,
+ "kd": 0.1,
+ "seed": 0,
+ "success": false,
+ "lap_time_s": null,
+ "rescued_at_s": {
+  "0": 290.0
+ },
+ "crashed": [],
+ "crash_cause": {},
+ "battery_dead": [],
+ "out_of_course": [],
+ "collisions": [
+  22
+ ],
+ "worst_hit_ms": [
+  1.52
+ ]
+}

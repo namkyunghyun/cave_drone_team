@@ -1,0 +1,22 @@
+{
+ "case": "C_P1.2",
+ "kp": 1.2,
+ "ki": 0.0,
+ "kd": 0.0,
+ "seed": 4,
+ "success": false,
+ "lap_time_s": null,
+ "rescued_at_s": {
+  "0": 282.3
+ },
+ "crashed": [],
+ "crash_cause": {},
+ "battery_dead": [],
+ "out_of_course": [],
+ "collisions": [
+  24
+ ],
+ "worst_hit_ms": [
+  1.29
+ ]
+}
