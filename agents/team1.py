@@ -18,7 +18,8 @@ Mission       enter -> explore -> (survivor within RESCUED_M) -> back over the b
 Ideas from agents/planner.py (vDEMO), written anew here: log-odds with free-space carving, frontiers as
 the edge of the known free space, never planning through unknown space, braking for rock in a tube ahead;
 (v14) keeping the chosen frontier until reached or no progress, and searching the target's error ball for
-places not yet flown near while turning the detector round.
+places not yet flown near while turning the detector round; (v16) a time budget round each frontier (time spent
+within DWELL_R of it), so a cluttered chamber that keeps making new frontiers is left after a while.
 """
 import csv
 import heapq
@@ -65,6 +66,12 @@ FLOOR_OK_M = 3.0          # frontiers higher than this above the floor below the
 FLOOR_W = 2.0             # ... cost this much per metre more (high ones are mostly ceiling the LiDAR cannot see)
 MEM_CELL = 2.0            # m, frontier memory cell
 GOAL_PATIENCE_S = 8.0     # s without getting 0.5 m nearer the frontier we chase: give it up for good
+DWELL_CELL = 2.0          # m, cell of the dwell map (s spent exploring in each cell)
+DWELL_R = 10.0            # m: time spent this close to a frontier counts against it ...
+DWELL_S = 60.0            # ... beyond this many s ...
+DWELL_W = 0.5             # ... at this many m of score per s. A chamber full of columns keeps making new small
+                          # frontiers behind them (course_gen101: 600 s in one 15 m chamber); this lets us leave.
+                          # (v15 counted per 16 m grid cube: the chamber spread over four, so it came too late)
 MEM_FAILS = 3             # unreachable from inside the window this many times: forgotten
 CRUMB_M = 2.0             # m between breadcrumbs
 LINK_M = 3.0              # breadcrumbs this close are joined in the graph
@@ -332,6 +339,7 @@ class Team1Agent(Agent):
         self.entry_i = 0
         self.crumbs, self.adj = [], []      # breadcrumb graph: positions, neighbour lists
         self.mem = {}                       # frontier memory: key -> {"p", "crumb", "fails"}
+        self.dwell = {}                     # dwell cell -> s spent exploring there
         self.banned = set()                 # memory cells reached or given up: never remembered again
         self.chase = (None, np.inf, 0.0)    # (goal key, best distance to it, when it last got 0.5 m better)
         self.path, self.goal, self.goal_kind, self.goal_key = None, None, "", None
@@ -507,6 +515,8 @@ class Team1Agent(Agent):
             gdist = None
             prev_key, keep_s, keep_p, new_key = self.goal_key, np.inf, None, None
             here = self._nearest_crumb(pos)
+            dw_c = (np.array(list(self.dwell.keys()), float).reshape(-1, 3) + 0.5) * DWELL_CELL
+            dw_t = np.array(list(self.dwell.values()), float)
             for k, e in list(self.mem.items()):
                 p = e["p"]
                 if np.linalg.norm(p - pos) < NEAR_M:
@@ -541,6 +551,9 @@ class Team1Agent(Agent):
                         self.banned.add(k)
                         continue
                 s = c + max(0.0, float(np.linalg.norm(p - aim)) - self.terr) + FLOOR_W * max(0.0, e["h"] - FLOOR_OK_M)
+                if np.linalg.norm(p - self.target) > self._search_r() + DWELL_R:   # not where the survivor is
+                    near_t = float(dw_t[np.linalg.norm(dw_c - p, axis=1) < DWELL_R].sum())
+                    s += DWELL_W * max(0.0, near_t - DWELL_S)
                 if k != self.goal_key:               # new goals: not one right beside us (fly through, v13). The one
                     # we chase is exempt: the penalty grew as we closed in and swapped it for a far one, and back
                     s += GOAL_NEAR_W * max(0.0, GOAL_MIN_M - float(np.linalg.norm(p - pos)))
@@ -916,6 +929,9 @@ class Team1Agent(Agent):
         self.last_t = obs.t
         self._sense(obs)
         pos = obs.pos
+        if self.phase == "explore":
+            dk = tuple(np.floor(pos / DWELL_CELL).astype(int))
+            self.dwell[dk] = self.dwell.get(dk, 0.0) + dt
 
         if self.phase == "enter":
             goal = self.entry[self.entry_i]
