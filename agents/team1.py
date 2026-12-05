@@ -446,7 +446,7 @@ class Team1Agent(Agent):
             k = key(p)
             if k not in self.mem and k not in self.banned:
                 self.mem[k] = {"p": p, "crumb": c, "fails": 0, "h": float(h)}
-            else:
+            elif k in self.mem:            # (a banned cell is in neither)
                 self.mem[k]["h"] = float(h)
 
     def _plan(self, obs, pos):
