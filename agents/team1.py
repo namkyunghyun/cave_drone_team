@@ -16,7 +16,9 @@ Control       carrot on the path, the PID from team1_pid on the error to it, bra
 Mission       enter -> explore -> (survivor within RESCUED_M) -> back over the breadcrumb graph -> GPS landing.
 
 Ideas from agents/planner.py (vDEMO), written anew here: log-odds with free-space carving, frontiers as
-the edge of the known free space, never planning through unknown space, braking for rock in a tube ahead.
+the edge of the known free space, never planning through unknown space, braking for rock in a tube ahead;
+(v14) keeping the chosen frontier until reached or no progress, and searching the target's error ball for
+places not yet flown near while turning the detector round.
 """
 import csv
 import heapq
@@ -62,6 +64,7 @@ NEAR_M = 2.5              # a remembered frontier this close counts as visited: 
 FLOOR_OK_M = 3.0          # frontiers higher than this above the floor below them ...
 FLOOR_W = 2.0             # ... cost this much per metre more (high ones are mostly ceiling the LiDAR cannot see)
 MEM_CELL = 2.0            # m, frontier memory cell
+GOAL_PATIENCE_S = 8.0     # s without getting 0.5 m nearer the frontier we chase: give it up for good
 MEM_FAILS = 3             # unreachable from inside the window this many times: forgotten
 CRUMB_M = 2.0             # m between breadcrumbs
 LINK_M = 3.0              # breadcrumbs this close are joined in the graph
@@ -69,6 +72,9 @@ TARGET_Z = 1.0            # m above the survivor we aim at
 LOOK_H = 2.0              # m: before a detection, stand off this far sideways from the target (the detector
                           # sees +-60 deg off the nose: straight below it sees nothing)
 LOOK_S = 10.0             # s within 3 m of the target with no detection: the target is off, search on
+SEARCH_MIN_M = 5.0        # search ball round the given target: at least this radius, or the stated error
+SEARCH_LOOK_M = 4.0       # a place within this of where we have flown counts as looked at (detector 6 m, +-60 deg)
+SEARCH_SPIN = 0.6         # rad/s yaw while inside the search ball: the detector looks all round as we go
 RESCUED_M = 2.7           # survivor fix this close = rescued (the rule: 3 m, in sight; a detection is in sight)
 
 # ---- control
@@ -316,6 +322,7 @@ class Team1Agent(Agent):
         self.map = VoxelMap()
         self.base = np.array(info["base"], float)
         self.target = np.array(info["target"], float)
+        self.terr = float(info.get("target_error_m", 0.0) or 0.0)   # the target may be this far off
         self.entry = [np.array(p, float) for p in (info.get("entrance_route") or [])]
         self.box = info.get("staging_box")
         self.mount = np.array(info.get("lidar_mount", [0, 0, 0]), float)
@@ -325,6 +332,8 @@ class Team1Agent(Agent):
         self.entry_i = 0
         self.crumbs, self.adj = [], []      # breadcrumb graph: positions, neighbour lists
         self.mem = {}                       # frontier memory: key -> {"p", "crumb", "fails"}
+        self.banned = set()                 # memory cells reached or given up: never remembered again
+        self.chase = (None, np.inf, 0.0)    # (goal key, best distance to it, when it last got 0.5 m better)
         self.path, self.goal, self.goal_kind, self.goal_key = None, None, "", None
         self.corner = None
         self.back_skip = 0                  # crumbs skipped on the way home after getting stuck
@@ -435,7 +444,7 @@ class Team1Agent(Agent):
         idx = np.argwhere(win.cand)
         for p, h in zip(win.centres(idx), win.hfloor[tuple(idx.T)]):
             k = key(p)
-            if k not in self.mem:
+            if k not in self.mem and k not in self.banned:
                 self.mem[k] = {"p": p, "crumb": c, "fails": 0, "h": float(h)}
             else:
                 self.mem[k]["h"] = float(h)
@@ -477,6 +486,21 @@ class Team1Agent(Agent):
             if np.any(near):
                 j = np.flatnonzero(near)[np.argmin(sc[near])]
                 best, best_s, kind = ctr[j], -1.0, "target"
+            # 1b. search: the target is off by up to terr (or we stood there and saw nothing). Places inside the
+            # ball round it that we have not flown near yet: nearest the given position first, then nearest us.
+            # (Mapped is not searched: the LiDAR sees a chamber from afar, the detector needs us in it.)
+            if best is None and self.survivor is None and self._searching():
+                R = self._search_r()
+                inball = (np.linalg.norm(ctr - self.target, axis=1) <= R) & (win.hfloor[tuple(idx.T)] < 3.0)
+                if np.any(inball) and self.crumbs:
+                    from scipy.spatial import cKDTree
+                    dseen = cKDTree(np.array(self.crumbs)).query(ctr[inball])[0]
+                    open_ = dseen > SEARCH_LOOK_M
+                    if np.any(open_):
+                        c2 = ctr[inball][open_]
+                        sc2 = win.g[tuple(idx[inball][open_].T)] + np.linalg.norm(c2 - self.target, axis=1)
+                        j = int(np.argmin(sc2))
+                        best, best_s, kind = c2[j], float(sc2[j]), "search"
 
         # 2. remembered frontiers: cost to get there + straight distance to the survivor
         if best is None and self.mem:
@@ -486,7 +510,8 @@ class Team1Agent(Agent):
             for k, e in list(self.mem.items()):
                 p = e["p"]
                 if np.linalg.norm(p - pos) < NEAR_M:
-                    del self.mem[k]                  # been there
+                    del self.mem[k]                  # been there (and the LiDAR has seen round it)
+                    self.banned.add(k)
                     continue
                 i = win.index(p)
                 if i is not None and win.inner(p, 1):
@@ -503,7 +528,22 @@ class Team1Agent(Agent):
                     if gdist is None or e["crumb"] is None or not np.isfinite(gdist[e["crumb"]]):
                         continue
                     c = gdist[e["crumb"]] + np.linalg.norm(p - self.crumbs[e["crumb"]])
-                s = c + np.linalg.norm(p - aim) + FLOOR_W * max(0.0, e["h"] - FLOOR_OK_M)                     + GOAL_NEAR_W * max(0.0, GOAL_MIN_M - float(np.linalg.norm(p - pos)))
+                if k == self.goal_key:               # the one we chase: is the way there getting shorter? (path cost, not
+                    # straight distance: backing out of a dead end to reach it is progress)
+                    d = float(c)
+                    ck, cbest, ct = self.chase
+                    if ck != k:
+                        self.chase = (k, d, obs.t)
+                    elif d < cbest - 0.5:
+                        self.chase = (k, d, obs.t)
+                    elif obs.t - ct > GOAL_PATIENCE_S:   # chased in circles or out of reach (under the floor)
+                        del self.mem[k]
+                        self.banned.add(k)
+                        continue
+                s = c + max(0.0, float(np.linalg.norm(p - aim)) - self.terr) + FLOOR_W * max(0.0, e["h"] - FLOOR_OK_M)
+                if k != self.goal_key:               # new goals: not one right beside us (fly through, v13). The one
+                    # we chase is exempt: the penalty grew as we closed in and swapped it for a far one, and back
+                    s += GOAL_NEAR_W * max(0.0, GOAL_MIN_M - float(np.linalg.norm(p - pos)))
                 if k == self.goal_key:
                     keep_s, keep_p = s, p
                 if s < best_s:
@@ -513,9 +553,17 @@ class Team1Agent(Agent):
                 if keep_p is not None and keep_s < best_s + HYST_M:       # not clearly better: stay the course
                     best, self.goal_key = keep_p, prev_key
         self.goal, self.goal_kind = best, kind
+        if kind != "frontier":
+            self.goal_key = None                 # not chasing a frontier: no patience clock on an old one
         self.path = self._route(win, pos, best) if best is not None else None
         if self.path is None and kind == "frontier":
             self._drop_goal()
+
+    def _search_r(self):
+        return max(SEARCH_MIN_M, self.terr)
+
+    def _searching(self):
+        return self.terr > 0.0 or self.target_done
 
     def _route(self, win, pos, goal):
         """Path to goal over the map. In the window: the Dijkstra tree. Beyond it: to the breadcrumb the window
@@ -980,6 +1028,8 @@ class Team1Agent(Agent):
                 yaw_rate = float(np.clip(1.5 * turn, -YAW_RATE_MAX, YAW_RATE_MAX))
             else:
                 yaw_rate = YAW_RATE_MAX
+        elif self.phase == "explore" and self.survivor is None and self._searching()                 and np.linalg.norm(to_t) < self._search_r():
+            yaw_rate = SEARCH_SPIN               # inside the search ball: turn the detector all the way round
         elif carrot is not None and np.hypot(*(carrot - pos)[:2]) > 0.5:
             want = np.arctan2(carrot[1] - pos[1], carrot[0] - pos[0])
             turn = (want - obs.yaw + np.pi) % (2 * np.pi) - np.pi
