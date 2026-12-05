@@ -22,7 +22,7 @@ places not yet flown near while turning the detector round; (v16) a time budget 
 within DWELL_R of it), so a cluttered chamber that keeps making new frontiers is left after a while;
 (v17) height-weighted distance to the survivor in the frontier score; (v19) land only when slow; (v20) on the way home, the odometry's vertical drift is followed from the
 floor height recorded at each breadcrumb (range down) and corrected; (v21) the survivor distance counts
-only what lies beyond the stated error, across and up separately.
+only what lies beyond the stated error, across and up separately; (v22) search places low over the floor.
 """
 import csv
 import heapq
@@ -87,6 +87,9 @@ LOOK_H = 2.0              # m: before a detection, stand off this far sideways f
 LOOK_S = 10.0             # s within 3 m of the target with no detection: the target is off, search on
 SEARCH_MIN_M = 5.0        # search ball round the given target: at least this radius, or the stated error
 SEARCH_LOOK_M = 4.0       # a place within this of where we have flown counts as looked at (detector 6 m, +-60 deg)
+SEARCH_LOW_M = 1.5        # search places at most this high over the floor: survivors lie on the floor and the detector
+                          # sees +-60 deg off the nose, so from 2.7 m right above one it sees nothing (v21: 2.8 m from
+                          # the survivor at 300 s of a 20 m error run, found only at 433 s)
 SEARCH_SPIN = 0.6         # rad/s yaw while inside the search ball: the detector looks all round as we go
 RESCUED_M = 2.7           # survivor fix this close = rescued (the rule: 3 m, in sight; a detection is in sight)
 
@@ -541,7 +544,7 @@ class Team1Agent(Agent):
             # (Mapped is not searched: the LiDAR sees a chamber from afar, the detector needs us in it.)
             if best is None and self.survivor is None and self._searching():
                 R = self._search_r()
-                inball = (np.linalg.norm(ctr - self.target, axis=1) <= R) & (win.hfloor[tuple(idx.T)] < 3.0)
+                inball = (np.linalg.norm(ctr - self.target, axis=1) <= R) & (win.hfloor[tuple(idx.T)] <= SEARCH_LOW_M)
                 if np.any(inball) and self.crumbs:
                     from scipy.spatial import cKDTree
                     dseen = cKDTree(np.array(self.crumbs)).query(ctr[inball])[0]
