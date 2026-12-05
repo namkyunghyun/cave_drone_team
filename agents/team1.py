@@ -20,7 +20,9 @@ the edge of the known free space, never planning through unknown space, braking 
 (v14) keeping the chosen frontier until reached or no progress, and searching the target's error ball for
 places not yet flown near while turning the detector round; (v16) a time budget round each frontier (time spent
 within DWELL_R of it), so a cluttered chamber that keeps making new frontiers is left after a while;
-(v17) height-weighted distance to the survivor in the frontier score; (v19) land only when slow.
+(v17) height-weighted distance to the survivor in the frontier score; (v19) land only when slow; (v20) on the way home, the odometry's vertical drift is followed from the
+floor height recorded at each breadcrumb (range down) and corrected; (v21) the survivor distance counts
+only what lies beyond the stated error, across and up separately.
 """
 import csv
 import heapq
@@ -116,6 +118,12 @@ HOME_GAIN_M = 2.0         # a crumb is a goal home only if it leaves this much l
 HOME_TAIL = 5             # track crumbs appended after it
 CARROT_BACK_M = 4.0       # carrot on the way home (the head of the path is straightened on the map)
 HOME_ALT, HOME_R = 2.5, 1.5   # m above the ground on the GPS leg (higher: the ground stays out of the braking tube)
+ZFIX_AGE_S = 60.0         # height fix: breadcrumbs older than this (s) ...
+ZFIX_R = 1.5              # ... and within this horizontally hold the floor height we saw there (odometry z - range
+ZFIX_RATE = 0.1           # down). Where we fly again, our floor height should match: the difference is the odometry's
+ZFIX_MAX = 4.0            # vertical drift since, followed at most ZFIX_RATE m/s, never beyond ZFIX_MAX. Without it the
+                          # way home ran 1.2 m low against the map of the way in: the drone sat on the floor of a
+                          # passage it had flown at 1.6 m, 150 s and 70 hits (cave_circuit_practice_02)
 LAND_V = 0.3              # m/s: land only this slow over the ground. Landing cannot be undone, and a landing begun at
                           # 2.2 m/s slid 4 m off the base and out of the 3 m circle (v18 rescue_easy seed 0)
 HOME_STUCK, HOME_GIVE_UP_M = 20.0, 2.5   # no progress this long and within this of the base: land there
@@ -361,6 +369,9 @@ class Team1Agent(Agent):
         self.gps_off, self.gps_since = None, None
         self.last_t = None
         self.prev_z = None
+        self.zc = 0.0                       # height fix added to the odometry z (see ZFIX_*)
+        self.crumb_floor, self.crumb_t = [], []   # per breadcrumb: floor height below it, time laid
+        self.P = None                       # corrected position this tick
         self.prev_xy, self.vxy = None, 9.9   # last position (xy) and measured ground speed
         self.plan_t = -1.0
         self.carrot = None
@@ -379,7 +390,7 @@ class Team1Agent(Agent):
         if obs.lidar_ranges is None or len(obs.lidar_ranges) == 0:
             return
         R = body_rotation(obs.roll, obs.pitch, obs.yaw)
-        origin = obs.pos + R @ np.asarray(obs.lidar_mount if obs.lidar_mount is not None else self.mount, float)
+        origin = self.P + R @ np.asarray(obs.lidar_mount if obs.lidar_mount is not None else self.mount, float)
         dirs = np.asarray(obs.lidar_dirs) @ R.T
         r = np.asarray(obs.lidar_ranges, float)
         self.half ^= 1                       # carve with half the beams per sweep (time)
@@ -402,17 +413,41 @@ class Team1Agent(Agent):
         self._map_update(obs)
         for det in obs.detections:
             if det.type == "survivor":
-                self.survivor = body_to_odom(obs, np.asarray(det.rel_pos)[None])[0]
-        if not self.crumbs or np.linalg.norm(obs.pos - self.crumbs[-1]) >= CRUMB_M:
+                self.survivor = body_to_odom(obs, np.asarray(det.rel_pos)[None])[0] + [0.0, 0.0, self.zc]
+        if not self.crumbs or np.linalg.norm(self.P - self.crumbs[-1]) >= CRUMB_M:
             if self.phase in ("enter", "explore"):
-                self._add_crumb(obs.pos.copy())
+                self._add_crumb(self.P.copy())
+                rd = obs.range_down
+                ok = rd is not None and np.isfinite(rd) and rd < 4.0
+                self.crumb_floor.append(self.P[2] - rd if ok else np.nan)
+                self.crumb_t.append(obs.t)
         if obs.gps is None:
             self.gps_since = None
         else:
-            off = np.asarray(obs.gps, float) - obs.pos
+            off = np.asarray(obs.gps, float) - self.P
             self.gps_off = off if self.gps_off is None else 0.9 * self.gps_off + 0.1 * off
             if self.gps_since is None:
                 self.gps_since = obs.t
+
+    def _zfix(self, obs, dt):
+        """Follow the odometry's vertical drift on the way home: the floor below breadcrumbs laid long ago
+        (in the map's frame) against the floor below us now (odometry z + fix - range down)."""
+        if self.phase not in ("back", "home") or not self.crumbs:
+            return
+        rd = obs.range_down
+        if rd is None or not np.isfinite(rd) or rd > 4.0:
+            return
+        p = obs.pos + [0.0, 0.0, self.zc]
+        C = np.array(self.crumbs)
+        F, T0 = np.array(self.crumb_floor), np.array(self.crumb_t)
+        sel = (np.linalg.norm((C - p)[:, :2], axis=1) < ZFIX_R) & np.isfinite(F) & (obs.t - T0 > ZFIX_AGE_S)             & (np.abs(C[:, 2] - p[2]) < 4.0)
+        if not np.any(sel):
+            return
+        err = float(np.median(F[sel])) - (p[2] - rd)     # > 0: we read low against the map
+        if abs(err) > 3.0:
+            return                                        # not the same floor (a level above or below)
+        step = float(np.clip(err, -ZFIX_RATE * dt, ZFIX_RATE * dt))
+        self.zc = float(np.clip(self.zc + step, -ZFIX_MAX, ZFIX_MAX))
 
     def _add_crumb(self, p):
         i = len(self.crumbs)
@@ -557,7 +592,7 @@ class Team1Agent(Agent):
                         del self.mem[k]
                         self.banned.add(k)
                         continue
-                s = c + max(0.0, float(np.linalg.norm((p - aim) * [1.0, 1.0, DZ_W])) - self.terr) + FLOOR_W * max(0.0, e["h"] - FLOOR_OK_M)
+                s = c + self._aim_dist(p, aim) + FLOOR_W * max(0.0, e["h"] - FLOOR_OK_M)
                 if np.linalg.norm(p - self.target) > self._search_r() + DWELL_R:   # not where the survivor is
                     near_t = float(dw_t[np.linalg.norm(dw_c - p, axis=1) < DWELL_R].sum())
                     s += DWELL_W * max(0.0, near_t - DWELL_S)
@@ -578,6 +613,16 @@ class Team1Agent(Agent):
         self.path = self._route(win, pos, best) if best is not None else None
         if self.path is None and kind == "frontier":
             self._drop_goal()
+
+    def _aim_dist(self, p, aim):
+        """Distance left to the survivor for the frontier score: only what lies beyond the stated error counts,
+        across and up separately, and height DZ_W times. (v17-v19 took DZ_W of the whole height difference
+        and then subtracted the error: a given position 10 m off in height looked 50 m off, and the 20 m
+        error run of rescue_easy went from 405 to 670 s.)"""
+        d = np.asarray(p) - aim
+        dxy = max(0.0, float(np.hypot(d[0], d[1])) - self.terr)
+        dz = max(0.0, abs(float(d[2])) - self.terr)
+        return float(np.hypot(dxy, DZ_W * dz))
 
     def _search_r(self):
         return max(SEARCH_MIN_M, self.terr)
@@ -934,8 +979,10 @@ class Team1Agent(Agent):
             return Command()
         dt = 0.1 if self.last_t is None else max(1e-3, obs.t - self.last_t)
         self.last_t = obs.t
+        self._zfix(obs, dt)
+        self.P = obs.pos + np.array([0.0, 0.0, self.zc])
         self._sense(obs)
-        pos = obs.pos
+        pos = self.P
         if self.prev_xy is not None:
             self.vxy = 0.7 * self.vxy + 0.3 * float(np.linalg.norm(pos[:2] - self.prev_xy)) / dt
         self.prev_xy = pos[:2].copy()
@@ -999,7 +1046,7 @@ class Team1Agent(Agent):
                     self.last_goal = np.asarray(self.goal).copy()
 
         if self.phase == "home":
-            gp = obs.pos + (self.gps_off if self.gps_off is not None else 0.0)
+            gp = self.P + (self.gps_off if self.gps_off is not None else 0.0)
             dxy = np.linalg.norm((self.base - gp)[:2])
             if dxy < self.best_d - 0.3:
                 self.best_d, self.best_t = dxy, obs.t
