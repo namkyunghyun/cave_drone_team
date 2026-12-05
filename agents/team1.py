@@ -22,7 +22,7 @@ places not yet flown near while turning the detector round; (v16) a time budget 
 within DWELL_R of it), so a cluttered chamber that keeps making new frontiers is left after a while;
 (v17) height-weighted distance to the survivor in the frontier score; (v19) land only when slow; (v20) on the way home, the odometry's vertical drift is followed from the
 floor height recorded at each breadcrumb (range down) and corrected; (v21) the survivor distance counts
-only what lies beyond the stated error, across and up separately; (v22) search places low over the floor.
+only what lies beyond the stated error, across and up separately; (v22) search places low over the floor; (v23) returns right on us count only if something was near a tick ago.
 """
 import csv
 import heapq
@@ -105,6 +105,11 @@ YELLOW_M = 1.2            # yellow zone (the guide's turbulence distance): closi
 CLOSE_K = 2.0             # ... at CLOSE_K * (distance - RED_M) m/s toward that rock
 YELLOW_K = 40             # nearest returns checked for the closing speed
 PASS_M = 0.55             # rock ahead farther than this from our line of flight is passed, not hit
+PERSIST_M, PERSIST_PREV_M = 0.5, 0.85   # returns within PERSIST_M count only once confirmed: BLIP_N of them in the
+                          # band PERSIST_M..PERSIST_PREV_M the tick before (rock 0.3 m off was 0.3-0.6 m off a tick earlier
+                          # at up to 3 m/s), and then for as long as BLIP_N stay within PERSIST_PREV_M. Clusters
+                          # at 0.3 m that come and go every 0.5 s (not rock: no hits) reversed the command ~200 times a
+                          # leg, and each time we braked and sped up again
 BLIP_M, BLIP_N = 0.45, 3  # returns nearer than BLIP_M count only when at least BLIP_N of them (else noise)
 BEND_DEG = 25.0           # path bends sharper than this are corners: slow down before them
 YAW_RATE_MAX = 0.8
@@ -375,6 +380,7 @@ class Team1Agent(Agent):
         self.zc = 0.0                       # height fix added to the odometry z (see ZFIX_*)
         self.crumb_floor, self.crumb_t = [], []   # per breadcrumb: floor height below it, time laid
         self.P = None                       # corrected position this tick
+        self.prev_band, self.close_ok = 0, False   # returns in the confirm band last tick; near returns confirmed
         self.prev_xy, self.vxy = None, 9.9   # last position (xy) and measured ground speed
         self.plan_t = -1.0
         self.carrot = None
@@ -919,6 +925,12 @@ class Team1Agent(Agent):
             keep &= rel[:, 2] > -0.6
         if np.count_nonzero(keep & (d < BLIP_M)) < BLIP_N:
             keep &= d >= BLIP_M
+        n_close = int(np.count_nonzero(keep & (d < PERSIST_PREV_M)))
+        n_band = int(np.count_nonzero(keep & (d >= PERSIST_M) & (d < PERSIST_PREV_M)))
+        self.close_ok = n_close >= BLIP_N and (self.close_ok or self.prev_band >= BLIP_N)
+        self.prev_band = n_band
+        if not self.close_ok:                    # a cluster right on us that did not come in through the band: not rock
+            keep &= d >= PERSIST_M
         rel, d = rel[keep], d[keep]
         if len(d) == 0:
             return v, np.inf, np.inf
