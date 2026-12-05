@@ -20,7 +20,7 @@ the edge of the known free space, never planning through unknown space, braking 
 (v14) keeping the chosen frontier until reached or no progress, and searching the target's error ball for
 places not yet flown near while turning the detector round; (v16) a time budget round each frontier (time spent
 within DWELL_R of it), so a cluttered chamber that keeps making new frontiers is left after a while;
-(v17) height-weighted distance to the survivor in the frontier score.
+(v17) height-weighted distance to the survivor in the frontier score; (v19) land only when slow.
 """
 import csv
 import heapq
@@ -116,6 +116,8 @@ HOME_GAIN_M = 2.0         # a crumb is a goal home only if it leaves this much l
 HOME_TAIL = 5             # track crumbs appended after it
 CARROT_BACK_M = 4.0       # carrot on the way home (the head of the path is straightened on the map)
 HOME_ALT, HOME_R = 2.5, 1.5   # m above the ground on the GPS leg (higher: the ground stays out of the braking tube)
+LAND_V = 0.3              # m/s: land only this slow over the ground. Landing cannot be undone, and a landing begun at
+                          # 2.2 m/s slid 4 m off the base and out of the 3 m circle (v18 rescue_easy seed 0)
 HOME_STUCK, HOME_GIVE_UP_M = 20.0, 2.5   # no progress this long and within this of the base: land there
 GLOBAL_PAD_M = 4.0        # whole-map return plan: crop the map to the breadcrumbs' box plus this
 GLOBAL_CENTRE_W = 2.0     # its cost x (1 + GLOBAL_CENTRE_W / clearance in voxels): keep to the middle
@@ -359,6 +361,7 @@ class Team1Agent(Agent):
         self.gps_off, self.gps_since = None, None
         self.last_t = None
         self.prev_z = None
+        self.prev_xy, self.vxy = None, 9.9   # last position (xy) and measured ground speed
         self.plan_t = -1.0
         self.carrot = None
         self.half = 0
@@ -933,6 +936,9 @@ class Team1Agent(Agent):
         self.last_t = obs.t
         self._sense(obs)
         pos = obs.pos
+        if self.prev_xy is not None:
+            self.vxy = 0.7 * self.vxy + 0.3 * float(np.linalg.norm(pos[:2] - self.prev_xy)) / dt
+        self.prev_xy = pos[:2].copy()
         if self.phase == "explore":
             dk = tuple(np.floor(pos / DWELL_CELL).astype(int))
             self.dwell[dk] = self.dwell.get(dk, 0.0) + dt
@@ -951,7 +957,7 @@ class Team1Agent(Agent):
             self.phase = "back"
             self.next_plan = 0.0
 
-        if self.phase == "back" and self.box is None and np.linalg.norm((self.base - pos)[:2]) < HOME_R                 and abs(self.base[2] - pos[2]) < 3.0:
+        if self.phase == "back" and self.box is None and np.linalg.norm((self.base - pos)[:2]) < HOME_R                 and abs(self.base[2] - pos[2]) < 3.0 and self.vxy < LAND_V:
             return Command(land=True)        # a map with no outdoor staging area has no GPS: land on odometry
         if self.phase == "back":
             steady = self.gps_since is not None and obs.t - self.gps_since >= GPS_HOLD
@@ -997,7 +1003,7 @@ class Team1Agent(Agent):
             dxy = np.linalg.norm((self.base - gp)[:2])
             if dxy < self.best_d - 0.3:
                 self.best_d, self.best_t = dxy, obs.t
-            if dxy < HOME_R or (obs.t - self.best_t > HOME_STUCK and dxy < HOME_GIVE_UP_M)                     or obs.t - self.best_t > 3 * HOME_STUCK:
+            if (dxy < HOME_R and self.vxy < LAND_V) or (obs.t - self.best_t > HOME_STUCK and dxy < HOME_GIVE_UP_M)                     or obs.t - self.best_t > 3 * HOME_STUCK:
                 return Command(land=True)
             alt = obs.range_down if obs.range_down is not None and np.isfinite(obs.range_down) else None
             gz = gp[2] + (HOME_ALT - alt) if alt is not None else self.base[2]
