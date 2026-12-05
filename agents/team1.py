@@ -19,7 +19,8 @@ Ideas from agents/planner.py (vDEMO), written anew here: log-odds with free-spac
 the edge of the known free space, never planning through unknown space, braking for rock in a tube ahead;
 (v14) keeping the chosen frontier until reached or no progress, and searching the target's error ball for
 places not yet flown near while turning the detector round; (v16) a time budget round each frontier (time spent
-within DWELL_R of it), so a cluttered chamber that keeps making new frontiers is left after a while.
+within DWELL_R of it), so a cluttered chamber that keeps making new frontiers is left after a while;
+(v17) height-weighted distance to the survivor in the frontier score.
 """
 import csv
 import heapq
@@ -66,6 +67,9 @@ FLOOR_OK_M = 3.0          # frontiers higher than this above the floor below the
 FLOOR_W = 2.0             # ... cost this much per metre more (high ones are mostly ceiling the LiDAR cannot see)
 MEM_CELL = 2.0            # m, frontier memory cell
 GOAL_PATIENCE_S = 8.0     # s without getting 0.5 m nearer the frontier we chase: give it up for good
+DZ_W = 5.0                # height counts this much more in a frontier's distance to the survivor: caves are stacked
+                          # levels, and the level right above the survivor is near only as the crow flies
+                          # (rescue_hard: 240 s on the level 70 m above it). Idea and value from agents/planner.py
 DWELL_CELL = 2.0          # m, cell of the dwell map (s spent exploring in each cell)
 DWELL_R = 10.0            # m: time spent this close to a frontier counts against it ...
 DWELL_S = 60.0            # ... beyond this many s ...
@@ -550,7 +554,7 @@ class Team1Agent(Agent):
                         del self.mem[k]
                         self.banned.add(k)
                         continue
-                s = c + max(0.0, float(np.linalg.norm(p - aim)) - self.terr) + FLOOR_W * max(0.0, e["h"] - FLOOR_OK_M)
+                s = c + max(0.0, float(np.linalg.norm((p - aim) * [1.0, 1.0, DZ_W])) - self.terr) + FLOOR_W * max(0.0, e["h"] - FLOOR_OK_M)
                 if np.linalg.norm(p - self.target) > self._search_r() + DWELL_R:   # not where the survivor is
                     near_t = float(dw_t[np.linalg.norm(dw_c - p, axis=1) < DWELL_R].sum())
                     s += DWELL_W * max(0.0, near_t - DWELL_S)
