@@ -24,7 +24,7 @@ within DWELL_R of it), so a cluttered chamber that keeps making new frontiers is
 floor height recorded at each breadcrumb (range down) and corrected; (v21) the survivor distance counts
 only what lies beyond the stated error, across and up separately; (v22) search places low over the floor; (v23) returns right on us count only if something was near a tick ago;
 (v25) a return that makes no progress skips on along its crumbs and pushes away from a ceiling only within 0.75 m;
-(v26) the height fix is taken over flat floor only.
+(v26) the height fix is taken over flat floor only; (v27) come down low before landing.
 """
 import csv
 import heapq
@@ -137,6 +137,9 @@ ZFIX_MAX = 4.0            # vertical drift since, followed at most ZFIX_RATE m/s
                           # passage it had flown at 1.6 m, 150 s and 70 hits (cave_circuit_practice_02)
 ZFIX_FLAT = 0.3           # v26: fix only over flat floor -- the floor below us over the last ZFIX_HOLD_S, the crumbs
 ZFIX_HOLD_S = 1.0         # used and each one's track neighbours all within ZFIX_FLAT (1.5 m off on a slope = 0.5 m off)
+LAND_ALT, LAND_NEAR_M = 0.8, 4.0   # v27: within LAND_NEAR_M of the base come down to LAND_ALT above the ground and land
+                          # only there: the landing from HOME_ALT sped up all the way and touched at 1.45 m/s (v26
+                          # seed 4; 2 m/s breaks the frame)
 LAND_V = 0.3              # m/s: land only this slow over the ground. Landing cannot be undone, and a landing begun at
                           # 2.2 m/s slid 4 m off the base and out of the 3 m circle (v18 rescue_easy seed 0)
 HOME_STUCK, HOME_GIVE_UP_M = 20.0, 2.5   # no progress this long and within this of the base: land there
@@ -1087,10 +1090,12 @@ class Team1Agent(Agent):
             dxy = np.linalg.norm((self.base - gp)[:2])
             if dxy < self.best_d - 0.3:
                 self.best_d, self.best_t = dxy, obs.t
-            if (dxy < HOME_R and self.vxy < LAND_V) or (obs.t - self.best_t > HOME_STUCK and dxy < HOME_GIVE_UP_M)                     or obs.t - self.best_t > 3 * HOME_STUCK:
-                return Command(land=True)
             alt = obs.range_down if obs.range_down is not None and np.isfinite(obs.range_down) else None
-            gz = gp[2] + (HOME_ALT - alt) if alt is not None else self.base[2]
+            low = alt is None or alt < LAND_ALT + 0.3
+            if (dxy < HOME_R and self.vxy < LAND_V and low) or (obs.t - self.best_t > HOME_STUCK and dxy < HOME_GIVE_UP_M)                     or obs.t - self.best_t > 3 * HOME_STUCK:
+                return Command(land=True)
+            want = LAND_ALT if dxy < LAND_NEAR_M else HOME_ALT
+            gz = gp[2] + (want - alt) if alt is not None else self.base[2]
             carrot = np.array([self.base[0], self.base[1], gz]) - (self.gps_off if self.gps_off is not None else 0)
             self.goal, self.goal_kind, self.path = carrot, "land", np.array([pos, carrot])
         else:
