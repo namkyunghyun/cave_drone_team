@@ -22,7 +22,9 @@ places not yet flown near while turning the detector round; (v16) a time budget 
 within DWELL_R of it), so a cluttered chamber that keeps making new frontiers is left after a while;
 (v17) height-weighted distance to the survivor in the frontier score; (v19) land only when slow; (v20) on the way home, the odometry's vertical drift is followed from the
 floor height recorded at each breadcrumb (range down) and corrected; (v21) the survivor distance counts
-only what lies beyond the stated error, across and up separately; (v22) search places low over the floor; (v23) returns right on us count only if something was near a tick ago.
+only what lies beyond the stated error, across and up separately; (v22) search places low over the floor; (v23) returns right on us count only if something was near a tick ago;
+(v25) a return that makes no progress skips on along its crumbs and pushes away from a ceiling only within 0.75 m;
+(v26) the height fix is taken over flat floor only.
 """
 import csv
 import heapq
@@ -123,6 +125,7 @@ VZ_BLIND = 0.3            # m/s up while the space above is not mapped free (the
 # ---- home
 GPS_HOLD = 1.0
 HOME_GAIN_M = 2.0         # a crumb is a goal home only if it leaves this much less track to go than ours
+BACK_LOOK_SKIP = 2        # back_skip at which the ceiling push looks only 0.75 m up (stuck at least STUCK_S)
 HOME_TAIL = 5             # track crumbs appended after it
 CARROT_BACK_M = 4.0       # carrot on the way home (the head of the path is straightened on the map)
 HOME_ALT, HOME_R = 2.5, 1.5   # m above the ground on the GPS leg (higher: the ground stays out of the braking tube)
@@ -132,6 +135,8 @@ ZFIX_RATE = 0.1           # down). Where we fly again, our floor height should m
 ZFIX_MAX = 4.0            # vertical drift since, followed at most ZFIX_RATE m/s, never beyond ZFIX_MAX. Without it the
                           # way home ran 1.2 m low against the map of the way in: the drone sat on the floor of a
                           # passage it had flown at 1.6 m, 150 s and 70 hits (cave_circuit_practice_02)
+ZFIX_FLAT = 0.3           # v26: fix only over flat floor -- the floor below us over the last ZFIX_HOLD_S, the crumbs
+ZFIX_HOLD_S = 1.0         # used and each one's track neighbours all within ZFIX_FLAT (1.5 m off on a slope = 0.5 m off)
 LAND_V = 0.3              # m/s: land only this slow over the ground. Landing cannot be undone, and a landing begun at
                           # 2.2 m/s slid 4 m off the base and out of the 3 m circle (v18 rescue_easy seed 0)
 HOME_STUCK, HOME_GIVE_UP_M = 20.0, 2.5   # no progress this long and within this of the base: land there
@@ -445,12 +450,26 @@ class Team1Agent(Agent):
             return
         rd = obs.range_down
         if rd is None or not np.isfinite(rd) or rd > 4.0:
+            self.zhist = []
             return
         p = obs.pos + [0.0, 0.0, self.zc]
+        # 1.5 m off on a slope reads the floor half a metre off: v23 seed 2 took a 0.6 m wrong fix on slopes,
+        # then the ceiling it mapped on the way back sat that much too low over a ledge it had to cross
+        hist = getattr(self, "zhist", [])
+        hist = [h for h in hist if obs.t - h[0] <= ZFIX_HOLD_S] + [(obs.t, float(obs.pos[2] - rd))]
+        self.zhist = hist
+        fl = [h[1] for h in hist]
+        if hist[-1][0] - hist[0][0] < 0.8 * ZFIX_HOLD_S or max(fl) - min(fl) > ZFIX_FLAT:
+            return
         C = np.array(self.crumbs)
         F, T0 = np.array(self.crumb_floor), np.array(self.crumb_t)
         sel = (np.linalg.norm((C - p)[:, :2], axis=1) < ZFIX_R) & np.isfinite(F) & (obs.t - T0 > ZFIX_AGE_S)             & (np.abs(C[:, 2] - p[2]) < 4.0)
         if not np.any(sel):
+            return
+        Fn = np.abs(np.diff(F))                           # step to the next crumb's floor
+        nb = np.maximum(np.r_[0.0, Fn], np.r_[Fn, 0.0])   # worst step to either neighbour (nan: no floor read)
+        sel &= ~(nb > ZFIX_FLAT) & ~np.isnan(nb)
+        if not np.any(sel) or np.ptp(F[sel]) > ZFIX_FLAT:
             return
         err = float(np.median(F[sel])) - (p[2] - rd)     # > 0: we read low against the map
         if abs(err) > 3.0:
@@ -1041,10 +1060,13 @@ class Team1Agent(Agent):
             elif obs.t - self.best_t > STUCK_S:
                 if self.phase == "explore":
                     self._drop_goal()
+                    self.best_d = np.inf
                 else:
+                    # keep best_d: resetting it made the next tick count as progress and zero back_skip at once,
+                    # so a return stuck under a ledge never skipped on (v23 seed 2: 365 s at 27 m from home)
                     self.back_skip += 2
                     self.hpath = None            # whole-map path did not work out: the breadcrumbs
-                self.best_d, self.best_t = np.inf, obs.t
+                self.best_t = obs.t
                 self.next_plan = 0.0
 
         if self.phase in ("explore", "back"):
@@ -1084,7 +1106,10 @@ class Team1Agent(Agent):
         v = np.clip(v, -self.vmax, self.vmax)
         v[2] = np.clip(v[2], -VZ_MAX, VZ_MAX)
         rd = obs.range_down if obs.range_down is not None and np.isfinite(obs.range_down) else np.inf
-        rock_above = self.phase != "home" and             any(self.map.value(pos + [0, 0, h]) >= OCC_T for h in (0.5, 0.75, 1.0, 1.25))
+        # stuck on the way home: look only 0.75 m up (the suction reach is 0.8 m). A ceiling mapped 0.6 m too low
+        # after a height fix pushed v23 seed 2 down off the ledge it had flown over outbound, again and again
+        look = (0.5, 0.75) if self.phase == "back" and self.back_skip >= BACK_LOOK_SKIP else (0.5, 0.75, 1.0, 1.25)
+        rock_above = self.phase != "home" and any(self.map.value(pos + [0, 0, h]) >= OCC_T for h in look)
         vz_now = 0.0 if self.prev_z is None else (pos[2] - self.prev_z) / dt
         if self.phase != "home" and vz_now > SUCK_VZ and vz_now > v[2] + 0.4:
             v[2] = -VZ_MAX                   # rising faster than asked: the ceiling is sucking us up, get out
