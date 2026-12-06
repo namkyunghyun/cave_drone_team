@@ -24,7 +24,8 @@ within DWELL_R of it), so a cluttered chamber that keeps making new frontiers is
 floor height recorded at each breadcrumb (range down) and corrected; (v21) the survivor distance counts
 only what lies beyond the stated error, across and up separately; (v22) search places low over the floor; (v23) returns right on us count only if something was near a tick ago;
 (v25) a return that makes no progress skips on along its crumbs and pushes away from a ceiling only within 0.75 m;
-(v26) the height fix is taken over flat floor only; (v27) come down low before landing.
+(v26) the height fix is taken over flat floor only; (v27) come down low before landing;
+(v30) the frontier we chase, on the window rim where the search did not reach, is scored like one outside it.
 """
 import csv
 import heapq
@@ -597,15 +598,19 @@ class Team1Agent(Agent):
                     self.banned.add(k)
                     continue
                 i = win.index(p)
-                if i is not None and win.inner(p, 1):
-                    c = win.g[tuple(i)]
-                    if not np.isfinite(c):
-                        if win.inner(p, 3):
-                            e["fails"] += 1
-                            if e["fails"] >= MEM_FAILS:
-                                del self.mem[k]
-                        continue
-                else:
+                c = win.g[tuple(i)] if i is not None and win.inner(p, 1) else np.nan
+                if not np.isfinite(c) and win.inner(p, 3):   # well inside the window and not reached: no way there
+                    e["fails"] += 1
+                    if e["fails"] >= MEM_FAILS:
+                        del self.mem[k]
+                    continue
+                if not np.isfinite(c) and not np.isnan(c) and k != self.goal_key:
+                    continue                         # on the rim, not reached: wait till we see more of the way
+                if not np.isfinite(c):
+                    # outside the window -- or (v30) the goal we chase, on the rim where the search did not get to:
+                    # the track's estimate. Skipped there, it had no score to be kept on, lost to another, and won
+                    # again a step later from outside: the goal swapped every replan for 200 s (rescue_easy seed
+                    # 2). v29 scored every rim frontier so and took worse ones (a pit floor; seed 3 +44 s)
                     if gdist is None:
                         gdist = self._graph(here)[0] if here is not None else None
                     if gdist is None or e["crumb"] is None or not np.isfinite(gdist[e["crumb"]]):
