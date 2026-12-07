@@ -25,7 +25,9 @@ floor height recorded at each breadcrumb (range down) and corrected; (v21) the s
 only what lies beyond the stated error, across and up separately; (v22) search places low over the floor; (v23) returns right on us count only if something was near a tick ago;
 (v25) a return that makes no progress skips on along its crumbs and pushes away from a ceiling only within 0.75 m;
 (v26) the height fix is taken over flat floor only; (v27) come down low before landing;
-(v30) the frontier we chase, on the window rim where the search did not reach, is scored like one outside it.
+(v30) the frontier we chase, on the window rim where the search did not reach, is scored like one outside it;
+(v32) a climb that cannot see above leans toward open space so the LiDAR maps the way up;
+(v34) asked down and not going down = stuck to the ceiling: full speed down for a second.
 """
 import csv
 import heapq
@@ -120,7 +122,12 @@ STUCK_S, STUCK_M = 8.0, 1.0   # no metre closer to the goal in this long: drop t
 VZ_MAX = 1.2              # m/s up or down
 FLOOR_UP_M = 0.6          # m: closer to the floor than this, climb at 0.3 m/s (and no ceiling push below 1 m)
 SUCK_VZ = 0.6             # m/s: climbing faster than this while asking for less = ceiling suction
+PIN_S, PIN_HOLD_S = 0.8, 1.0   # v34: asked down this long (s) without going down = stuck to the ceiling: full
+                          # VZ_MAX down, held PIN_HOLD_S (out of the 0.8 m suction band). Lag alone stays under 0.8 s
 CEIL_DOWN = 0.4           # m/s down when the map has rock within 1.25 m above (ceiling effect reaches 0.8 m)
+LEAN_V, LEAN_CLEAR_M = 0.6, 2.0   # v32: a climb held to VZ_BLIND (nothing above mapped free) drifts LEAN_V m/s toward
+                          # the side most open for LEAN_CLEAR_M: the LiDAR sees +-45 deg, so from 1 m aside it maps
+                          # 1 m up -- the climb ahead comes into view and goes at VZ_MAX instead of VZ_BLIND
 VZ_BLIND = 0.3            # m/s up while the space above is not mapped free (the LiDAR cannot see up there)
 
 # ---- home
@@ -386,6 +393,7 @@ class Team1Agent(Agent):
         self.gps_off, self.gps_since = None, None
         self.last_t = None
         self.prev_z = None
+        self.prev_vzc, self.pin_s, self.unpin_t = 0.0, 0.0, -1.0   # v34: last vz asked, time asked down without going
         self.zc = 0.0                       # height fix added to the odometry z (see ZFIX_*)
         self.crumb_floor, self.crumb_t = [], []   # per breadcrumb: floor height below it, time laid
         self.P = None                       # corrected position this tick
@@ -649,6 +657,26 @@ class Team1Agent(Agent):
         self.path = self._route(win, pos, best) if best is not None else None
         if self.path is None and kind == "frontier":
             self._drop_goal()
+
+    def _lean_dir(self, pos):
+        """Unit xy direction with free map out to LEAN_CLEAR_M at our height and 0.5 m up (the last one while it
+        stays so), else zero."""
+        def clear(d):
+            for r in np.arange(0.5, LEAN_CLEAR_M + 0.01, 0.5):
+                for h in (0.0, 0.5):
+                    if self.map.value(pos + [d[0] * r, d[1] * r, h]) > FREE_T:
+                        return False
+            return True
+        last = getattr(self, "lean", None)
+        if last is not None and clear(last):
+            return last
+        for a in np.arange(8) * np.pi / 4:
+            d = np.array([np.cos(a), np.sin(a)])
+            if clear(d):
+                self.lean = d
+                return d
+        self.lean = None
+        return np.zeros(2)
 
     def _aim_dist(self, p, aim):
         """Distance left to the survivor for the frontier score: only what lies beyond the stated error counts,
@@ -1121,8 +1149,13 @@ class Team1Agent(Agent):
         look = (0.5, 0.75) if self.phase == "back" and self.back_skip >= BACK_LOOK_SKIP else (0.5, 0.75, 1.0, 1.25)
         rock_above = self.phase != "home" and any(self.map.value(pos + [0, 0, h]) >= OCC_T for h in look)
         vz_now = 0.0 if self.prev_z is None else (pos[2] - self.prev_z) / dt
+        self.pin_s = self.pin_s + dt if self.prev_vzc < -0.25 and vz_now > -0.1 else 0.0
+        if self.pin_s >= PIN_S:
+            self.unpin_t = obs.t + PIN_HOLD_S
         if self.phase != "home" and vz_now > SUCK_VZ and vz_now > v[2] + 0.4:
             v[2] = -VZ_MAX                   # rising faster than asked: the ceiling is sucking us up, get out
+        elif self.phase != "home" and obs.t < self.unpin_t and rd > FLOOR_UP_M + 0.4:
+            v[2] = -VZ_MAX                   # asked down and not going down: stuck to the ceiling (guide), get off
         elif rock_above and rd > FLOOR_UP_M + 0.4:
             v[2] = min(v[2], -CEIL_DOWN)     # rock just above: the rotor wash would suck us up into it
         elif rd < FLOOR_UP_M:
@@ -1136,7 +1169,11 @@ class Team1Agent(Agent):
         if v[2] > VZ_BLIND and self.phase != "home":
             above = [self.map.value(pos + [0, 0, h]) for h in (0.75, 1.25)]
             if any(a > FREE_T for a in above):
+                if v[2] >= 2 * VZ_BLIND and np.hypot(v[0], v[1]) < LEAN_V:
+                    v[:2] += LEAN_V * self._lean_dir(pos)
                 v[2] = VZ_BLIND
+            else:
+                self.lean = None
 
         yaw_rate = 0.0
         to_t = self.target - pos
@@ -1164,6 +1201,7 @@ class Team1Agent(Agent):
                            round(self.plan_ms), *(np.round(carrot, 2) if carrot is not None else [np.nan] * 3),
                            round(min(rd, 99), 2), round(vz_now, 2)])
         self.prev_z = pos[2]
+        self.prev_vzc = float(v[2])
         return Command(vel=v, yaw_rate=yaw_rate)
 
     def _at_end(self, pos):
