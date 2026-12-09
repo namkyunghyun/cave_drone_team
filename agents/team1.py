@@ -27,7 +27,8 @@ only what lies beyond the stated error, across and up separately; (v22) search p
 (v26) the height fix is taken over flat floor only; (v27) come down low before landing;
 (v30) the frontier we chase, on the window rim where the search did not reach, is scored like one outside it;
 (v32) a climb that cannot see above leans toward open space so the LiDAR maps the way up;
-(v34) asked down and not going down = stuck to the ceiling: full speed down for a second.
+(v34) asked down and not going down = stuck to the ceiling: full speed down for a second;
+(v35) with no rock mapped straight above, no lower than OPEN_ALT over the floor (course rule).
 """
 import csv
 import heapq
@@ -124,6 +125,8 @@ FLOOR_UP_M = 0.6          # m: closer to the floor than this, climb at 0.3 m/s (
 SUCK_VZ = 0.6             # m/s: climbing faster than this while asking for less = ceiling suction
 PIN_S, PIN_HOLD_S = 0.8, 1.0   # v34: asked down this long (s) without going down = stuck to the ceiling: full
                           # VZ_MAX down, held PIN_HOLD_S (out of the 0.8 m suction band). Lag alone stays under 0.8 s
+OPEN_ALT, OPEN_H = 2.2, 20.0   # v35: no rock mapped within OPEN_H m straight above: do not go down below OPEN_ALT m
+                          # over the floor (the course ends where rock is not within 30 m above; seen at 1.5 m)
 CEIL_DOWN = 0.4           # m/s down when the map has rock within 1.25 m above (ceiling effect reaches 0.8 m)
 LEAN_V, LEAN_CLEAR_M = 0.6, 2.0   # v32: a climb held to VZ_BLIND (nothing above mapped free) drifts LEAN_V m/s toward
                           # the side most open for LEAN_CLEAR_M: the LiDAR sees +-45 deg, so from 1 m aside it maps
@@ -1166,6 +1169,9 @@ class Team1Agent(Agent):
                 v[2] = max(v[2], 0.3)
             else:
                 v[2] = 0.0
+        if self.phase in ("explore", "back") and rd < OPEN_ALT and v[2] < 0.3 and not rock_above \
+                and not any(self.map.value(pos + [0, 0, h]) >= OCC_T for h in np.arange(1.0, OPEN_H + 0.1, 0.5)):
+            v[2] = max(v[2], 0.3 if rd < OPEN_ALT - 0.4 else 0.0)   # open above: stay up (v35)
         if v[2] > VZ_BLIND and self.phase != "home":
             above = [self.map.value(pos + [0, 0, h]) for h in (0.75, 1.25)]
             if any(a > FREE_T for a in above):
