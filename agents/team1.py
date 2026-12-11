@@ -2,48 +2,34 @@
 
     python -m cavesim.run --agent agents.team1 --map rescue_easy --drones 1 --lidar lite
 
-No recorded route: everything comes from what the drone senses during this flight.
+Everything comes from what the drone senses during this flight (no recorded route).
 
-Localisation  odometry (obs.pos). Outside the cave GPS is back, and the landing uses it.
-Mapping       3D occupancy grid, RES voxels, log-odds. A return adds L_HIT to its voxel, every voxel a beam
-              crosses gets L_MISS, so one stray return (rotor dust) is wiped by the next beam through it.
-Planning      every REPLAN_S: Dijkstra over passable voxels (free, away from rock) in a window around the drone.
-              Frontiers (passable next to unknown) and the window's rim are remembered globally. The goal is
-              the remembered place with the least (cost to get there + straight distance to the survivor):
-              when a branch turns out to be a dead end its frontiers vanish and another one wins.
-              Places outside the window are reached over the breadcrumb graph (where we have flown).
-Control       carrot on the path, the PID from team1_pid on the error to it, braking for rock ahead.
-Mission       enter -> explore -> (survivor within RESCUED_M) -> back over the breadcrumb graph -> GPS landing.
+Localisation  odometry; GPS outside the cave for the landing. On the way home the odometry's vertical drift is
+              corrected from the floor height recorded under each breadcrumb.
+Mapping       3D log-odds voxel grid: a return adds L_HIT to its voxel, every voxel a beam crosses loses L_MISS.
+Planning      every REPLAN_S a Dijkstra over passable voxels in a window round the drone. Frontiers are remembered;
+              the goal is the one with the least (cost to get there + distance to the survivor). Beyond the window
+              the breadcrumb graph (where we have flown) gives the way. Home: one whole-map path, then breadcrumbs.
+Control       carrot on the path, P control, braking for rock seen by the live LiDAR, vertical rules for the
+              LiDAR's blind cone above and the ceiling's suction.
 
-Ideas from agents/planner.py (vDEMO), written anew here: log-odds with free-space carving, frontiers as
-the edge of the known free space, never planning through unknown space, braking for rock in a tube ahead;
-(v14) keeping the chosen frontier until reached or no progress, and searching the target's error ball for
-places not yet flown near while turning the detector round; (v16) a time budget round each frontier (time spent
-within DWELL_R of it), so a cluttered chamber that keeps making new frontiers is left after a while;
-(v17) height-weighted distance to the survivor in the frontier score; (v19) land only when slow; (v20) on the way home, the odometry's vertical drift is followed from the
-floor height recorded at each breadcrumb (range down) and corrected; (v21) the survivor distance counts
-only what lies beyond the stated error, across and up separately; (v22) search places low over the floor; (v23) returns right on us count only if something was near a tick ago;
-(v25) a return that makes no progress skips on along its crumbs and pushes away from a ceiling only within 0.75 m;
-(v26) the height fix is taken over flat floor only; (v27) come down low before landing;
-(v30) the frontier we chase, on the window rim where the search did not reach, is scored like one outside it;
-(v32) a climb that cannot see above leans toward open space so the LiDAR maps the way up;
-(v34) asked down and not going down = stuck to the ceiling: full speed down for a second;
-(v35) with no rock mapped straight above, no lower than OPEN_ALT over the floor (course rule).
+Ideas from agents/planner.py (vDEMO), written anew here: log-odds with free-space carving, frontiers at the edge of
+the known free space, no planning through unknown space, braking for rock in a tube ahead, the height-weighted
+distance to the survivor (DZ_W). Sources of every idea and the version history: docs/slam_개발기록/.
 """
 import csv
 import heapq
 import time
-from pathlib import Path
 
 import numpy as np
 from scipy import ndimage
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra as cs_dijkstra
+from scipy.spatial import cKDTree
 
-from agents.team1_pid import PID
 from cavesim.api import Agent, Command, body_rotation, body_to_odom
 
-LOG = Path("runs/team1_log.csv")
+LOG = None                # path: log every tick as CSV (the test harness sets it)
 
 # ---- map
 RES = 0.5                 # m, voxel edge
@@ -61,12 +47,9 @@ WIN_XY, WIN_Z = 20.0, 8.0  # m, half size of the planning window
 CLEAR_V = 1.5             # voxels (centre to rock centre) a passable voxel needs (~0.75 m)
 REPLAN_S = 2.0
 ROUTE_G_W = 0.3           # beyond the window: weight of the map cost to a breadcrumb against graph progress
-VERT_W = 1.0              # vertical steps cost this much more: climbing is slow (0.8 m/s) and blind above
-HIGH_W = 0.0              # path cost x (1 + HIGH_W per metre above FLOOR_OK_M over the floor): fly low, not mid-chamber
 HYST_M = 5.0              # keep the current frontier goal unless another scores this much better
 CENTRE_W = 1.0            # path cost x (1 + CENTRE_W / clearance in voxels): small, so paths stay straight
-GOAL_MIN_M, GOAL_NEAR_W = 6.0, 10.0   # frontier goals nearer than GOAL_MIN_M score GOAL_NEAR_W per metre worse:
-                          # flying to a goal 3 m off meant braking for it, then speeding up again (86-111 s a run)
+GOAL_MIN_M, GOAL_NEAR_W = 6.0, 10.0   # new goals nearer than this score this much per m worse (no brake-and-go)
 REPLAN_NEAR_M = 4.0       # path end this close (frontier goal): plan the next goal already, keep the speed
 EXTEND_M = 3.0            # carrot may run this far past a frontier path's end, along its last leg
 ANCHOR_M = 20.0           # way home: re-plan from where we are to the whole-map path this far ahead (path m)
@@ -75,15 +58,12 @@ FLOOR_OK_M = 3.0          # frontiers higher than this above the floor below the
 FLOOR_W = 2.0             # ... cost this much per metre more (high ones are mostly ceiling the LiDAR cannot see)
 MEM_CELL = 2.0            # m, frontier memory cell
 GOAL_PATIENCE_S = 8.0     # s without getting 0.5 m nearer the frontier we chase: give it up for good
-DZ_W = 5.0                # height counts this much more in a frontier's distance to the survivor: caves are stacked
-                          # levels, and the level right above the survivor is near only as the crow flies
-                          # (rescue_hard: 240 s on the level 70 m above it). Idea and value from agents/planner.py
+DZ_W = 5.0                # height counts this much more in the distance to the survivor: caves are stacked levels
+                          # (idea and value from agents/planner.py)
 DWELL_CELL = 2.0          # m, cell of the dwell map (s spent exploring in each cell)
 DWELL_R = 10.0            # m: time spent this close to a frontier counts against it ...
 DWELL_S = 60.0            # ... beyond this many s ...
-DWELL_W = 0.5             # ... at this many m of score per s. A chamber full of columns keeps making new small
-                          # frontiers behind them (course_gen101: 600 s in one 15 m chamber); this lets us leave.
-                          # (v15 counted per 16 m grid cube: the chamber spread over four, so it came too late)
+DWELL_W = 0.5             # ... at this many m of score per s: a chamber of columns keeps making frontiers; leave it
 MEM_FAILS = 3             # unreachable from inside the window this many times: forgotten
 CRUMB_M = 2.0             # m between breadcrumbs
 LINK_M = 3.0              # breadcrumbs this close are joined in the graph
@@ -93,15 +73,13 @@ LOOK_H = 2.0              # m: before a detection, stand off this far sideways f
 LOOK_S = 10.0             # s within 3 m of the target with no detection: the target is off, search on
 SEARCH_MIN_M = 5.0        # search ball round the given target: at least this radius, or the stated error
 SEARCH_LOOK_M = 4.0       # a place within this of where we have flown counts as looked at (detector 6 m, +-60 deg)
-SEARCH_LOW_M = 1.5        # search places at most this high over the floor: survivors lie on the floor and the detector
-                          # sees +-60 deg off the nose, so from 2.7 m right above one it sees nothing (v21: 2.8 m from
-                          # the survivor at 300 s of a 20 m error run, found only at 433 s)
+SEARCH_LOW_M = 1.5        # search places at most this high over the floor (the detector sees +-60 deg off the nose)
 SEARCH_SPIN = 0.6         # rad/s yaw while inside the search ball: the detector looks all round as we go
 RESCUED_M = 2.7           # survivor fix this close = rescued (the rule: 3 m, in sight; a detection is in sight)
 
 # ---- control
-KP, KI, KD = 0.8, 0.0, 0.0
-CARROT_M = 4.0           # m ahead on the path: KP * CARROT_M (3.2) is the cruise speed command, above VMAX
+KP = 0.8                  # velocity command = KP * (carrot - position)
+CARROT_M = 4.0            # m ahead on the path: KP * CARROT_M (3.2) is above VMAX, so we cruise at VMAX
 VMAX = 3.0               # m/s (the airframe's limit); rock ahead brakes it (BRAKE_A, BRAKE_MARGIN)
 BRAKE_A = 3.0             # m/s^2 counted on for braking (25 deg tilt gives ~4.6)
 BRAKE_MARGIN = 0.6        # m left in front of rock once stopped
@@ -111,11 +89,8 @@ YELLOW_M = 1.2            # yellow zone (the guide's turbulence distance): closi
 CLOSE_K = 2.0             # ... at CLOSE_K * (distance - RED_M) m/s toward that rock
 YELLOW_K = 40             # nearest returns checked for the closing speed
 PASS_M = 0.55             # rock ahead farther than this from our line of flight is passed, not hit
-PERSIST_M, PERSIST_PREV_M = 0.5, 0.85   # returns within PERSIST_M count only once confirmed: BLIP_N of them in the
-                          # band PERSIST_M..PERSIST_PREV_M the tick before (rock 0.3 m off was 0.3-0.6 m off a tick earlier
-                          # at up to 3 m/s), and then for as long as BLIP_N stay within PERSIST_PREV_M. Clusters
-                          # at 0.3 m that come and go every 0.5 s (not rock: no hits) reversed the command ~200 times a
-                          # leg, and each time we braked and sped up again
+PERSIST_M, PERSIST_PREV_M = 0.5, 0.85   # returns within PERSIST_M count only if BLIP_N were in the band up to
+                          # PERSIST_PREV_M the tick before: real rock comes closer, phantom clusters pop up at 0.3 m
 BLIP_M, BLIP_N = 0.45, 3  # returns nearer than BLIP_M count only when at least BLIP_N of them (else noise)
 BEND_DEG = 25.0           # path bends sharper than this are corners: slow down before them
 YAW_RATE_MAX = 0.8
@@ -123,14 +98,11 @@ STUCK_S, STUCK_M = 8.0, 1.0   # no metre closer to the goal in this long: drop t
 VZ_MAX = 1.2              # m/s up or down
 FLOOR_UP_M = 0.6          # m: closer to the floor than this, climb at 0.3 m/s (and no ceiling push below 1 m)
 SUCK_VZ = 0.6             # m/s: climbing faster than this while asking for less = ceiling suction
-PIN_S, PIN_HOLD_S = 0.8, 1.0   # v34: asked down this long (s) without going down = stuck to the ceiling: full
-                          # VZ_MAX down, held PIN_HOLD_S (out of the 0.8 m suction band). Lag alone stays under 0.8 s
-OPEN_ALT, OPEN_H = 2.2, 20.0   # v35: no rock mapped within OPEN_H m straight above: do not go down below OPEN_ALT m
-                          # over the floor (the course ends where rock is not within 30 m above; seen at 1.5 m)
+PIN_S, PIN_HOLD_S = 0.8, 1.0   # asked down this long without going down = stuck to the ceiling: VZ_MAX down
+OPEN_ALT, OPEN_H = 2.2, 20.0   # no rock mapped within OPEN_H above: stay OPEN_ALT over the floor (course rule:
+                          # rock within 30 m above, else out of course)
 CEIL_DOWN = 0.4           # m/s down when the map has rock within 1.25 m above (ceiling effect reaches 0.8 m)
-LEAN_V, LEAN_CLEAR_M = 0.6, 2.0   # v32: a climb held to VZ_BLIND (nothing above mapped free) drifts LEAN_V m/s toward
-                          # the side most open for LEAN_CLEAR_M: the LiDAR sees +-45 deg, so from 1 m aside it maps
-                          # 1 m up -- the climb ahead comes into view and goes at VZ_MAX instead of VZ_BLIND
+LEAN_V, LEAN_CLEAR_M = 0.6, 2.0   # a blind climb drifts sideways to open space: the LiDAR then maps the way up
 VZ_BLIND = 0.3            # m/s up while the space above is not mapped free (the LiDAR cannot see up there)
 
 # ---- home
@@ -140,25 +112,19 @@ BACK_LOOK_SKIP = 2        # back_skip at which the ceiling push looks only 0.75 
 HOME_TAIL = 5             # track crumbs appended after it
 CARROT_BACK_M = 4.0       # carrot on the way home (the head of the path is straightened on the map)
 HOME_ALT, HOME_R = 2.5, 1.5   # m above the ground on the GPS leg (higher: the ground stays out of the braking tube)
-ZFIX_AGE_S = 60.0         # height fix: breadcrumbs older than this (s) ...
-ZFIX_R = 1.5              # ... and within this horizontally hold the floor height we saw there (odometry z - range
-ZFIX_RATE = 0.1           # down). Where we fly again, our floor height should match: the difference is the odometry's
-ZFIX_MAX = 4.0            # vertical drift since, followed at most ZFIX_RATE m/s, never beyond ZFIX_MAX. Without it the
-                          # way home ran 1.2 m low against the map of the way in: the drone sat on the floor of a
-                          # passage it had flown at 1.6 m, 150 s and 70 hits (cave_circuit_practice_02)
-ZFIX_FLAT = 0.3           # v26: fix only over flat floor -- the floor below us over the last ZFIX_HOLD_S, the crumbs
-ZFIX_HOLD_S = 1.0         # used and each one's track neighbours all within ZFIX_FLAT (1.5 m off on a slope = 0.5 m off)
-LAND_ALT, LAND_NEAR_M = 0.8, 4.0   # v27: within LAND_NEAR_M of the base come down to LAND_ALT above the ground and land
-                          # only there: the landing from HOME_ALT sped up all the way and touched at 1.45 m/s (v26
-                          # seed 4; 2 m/s breaks the frame)
-LAND_V = 0.3              # m/s: land only this slow over the ground. Landing cannot be undone, and a landing begun at
-                          # 2.2 m/s slid 4 m off the base and out of the 3 m circle (v18 rescue_easy seed 0)
+ZFIX_AGE_S = 60.0         # height fix: breadcrumbs older than this (s) and within ZFIX_R across hold the floor
+ZFIX_R = 1.5              # height seen there; ours should match, the difference is the odometry's vertical drift,
+ZFIX_RATE = 0.1           # followed at ZFIX_RATE m/s up to ZFIX_MAX
+ZFIX_MAX = 4.0
+ZFIX_FLAT = 0.3           # fix only over flat floor (floor under us over ZFIX_HOLD_S and the crumbs used within
+ZFIX_HOLD_S = 1.0         # ZFIX_FLAT): on a slope 1.5 m off reads the floor 0.5 m off
+LAND_ALT, LAND_NEAR_M = 0.8, 4.0   # near the base come down to LAND_ALT first: from HOME_ALT the touchdown was too hard
+LAND_V = 0.3              # m/s: land only this slow (a fast landing slides out of the base circle)
 HOME_STUCK, HOME_GIVE_UP_M = 20.0, 2.5   # no progress this long and within this of the base: land there
 GLOBAL_PAD_M = 4.0        # whole-map return plan: crop the map to the breadcrumbs' box plus this
 GLOBAL_CENTRE_W = 2.0     # its cost x (1 + GLOBAL_CENTRE_W / clearance in voxels): keep to the middle
-TRACK_FAR_M, TRACK_W = 2.0, 0.3   # ... and x (1 + TRACK_W per metre farther than TRACK_FAR_M from where we flew):
-                          # the map is surest along our track (one return path cut under the ceiling near the
-                          # entrance through 'free' space that was rock)
+TRACK_FAR_M, TRACK_W = 2.0, 0.3   # ... and x (1 + TRACK_W per m beyond TRACK_FAR_M from our track): the map is
+                          # surest where we flew
 SMOOTH_CLEAR_V = 2.0      # straightened legs keep this clearance (voxels, ~1 m) unless the raw path has less
 SMOOTH_LOOK = 6           # straightening: stop extending a leg after this many failed points in a row
 
@@ -297,8 +263,7 @@ class Window:
         shape = self.size
         n = int(np.prod(shape))
         pas = self.pas.reshape(-1).copy()
-        cost = ((1.0 + CENTRE_W / np.maximum(self.clear, 1.0))           # a little toward the middle
-                * (1.0 + HIGH_W * np.maximum(0.0, self.hfloor - FLOOR_OK_M))).reshape(-1) * RES   # and low
+        cost = (1.0 + CENTRE_W / np.maximum(self.clear, 1.0)).reshape(-1) * RES   # a little toward the middle
         g = np.full(n, np.inf)
         par = np.full(n, -1, np.int64)
         s = self.index(start_p)
@@ -313,7 +278,7 @@ class Window:
             if not self.occ.reshape(-1)[v]:
                 pas[v] = True
         strides = np.array([shape[1] * shape[2], shape[2], 1])
-        offs = [(int(d @ strides), VERT_W if d[2] else 1.0) for d in NB6]
+        offs = [int(d @ strides) for d in NB6]
         g[st] = 0.0
         heap = [(0.0, st)]
         k = 0
@@ -322,10 +287,10 @@ class Window:
             if d0 > g[u]:
                 continue
             k += 1
-            for o, w in offs:
+            for o in offs:
                 v = u + o
                 if pas[v]:
-                    nd = d0 + cost[v] * w
+                    nd = d0 + cost[v]
                     if nd < g[v]:
                         g[v] = nd
                         par[v] = u
@@ -375,7 +340,6 @@ class Team1Agent(Agent):
         self.box = info.get("staging_box")
         self.mount = np.array(info.get("lidar_mount", [0, 0, 0]), float)
         self.vmax = np.array([info["max_speed_xy"], info["max_speed_xy"], info["max_speed_z"]])
-        self.pid = PID(KP, KI, KD)
         self.phase = "enter" if self.entry else "explore"
         self.entry_i = 0
         self.crumbs, self.adj = [], []      # breadcrumb graph: positions, neighbour lists
@@ -388,7 +352,6 @@ class Team1Agent(Agent):
         self.back_skip = 0                  # crumbs skipped on the way home after getting stuck
         self.home_gd = None                 # breadcrumb-graph distance of every crumb to the first one
         self.hpath, self.hprog, self.htried = None, 0, False   # whole-map return path, our segment on it
-        self.home_ms = 0.0
         self.next_plan = 0.0
         self.win = None
         self.survivor = None                # detector fix, odom frame
@@ -396,23 +359,25 @@ class Team1Agent(Agent):
         self.gps_off, self.gps_since = None, None
         self.last_t = None
         self.prev_z = None
-        self.prev_vzc, self.pin_s, self.unpin_t = 0.0, 0.0, -1.0   # v34: last vz asked, time asked down without going
+        self.prev_vzc, self.pin_s, self.unpin_t = 0.0, 0.0, -1.0   # last vz asked; s asked down without going; escape until
         self.zc = 0.0                       # height fix added to the odometry z (see ZFIX_*)
         self.crumb_floor, self.crumb_t = [], []   # per breadcrumb: floor height below it, time laid
         self.P = None                       # corrected position this tick
         self.prev_band, self.close_ok = 0, False   # returns in the confirm band last tick; near returns confirmed
         self.prev_xy, self.vxy = None, 9.9   # last position (xy) and measured ground speed
         self.plan_t = -1.0
-        self.carrot = None
+        self.zhist, self.lean = [], None    # floor heights under us (height fix); last lean direction
         self.half = 0
         self.best_d, self.best_t = np.inf, 0.0
         self.last_goal = np.full(3, np.nan)
         self.dbg_pts = []
         self.plan_ms = 0.0
-        LOG.parent.mkdir(parents=True, exist_ok=True)
-        self.log = csv.writer(LOG.open("w", newline=""))
-        self.log.writerow(["t", "phase", "x", "y", "z", "gx", "gy", "gz", "kind", "vx", "vy", "vz",
-                           "fwd_m", "near_m", "n_mem", "plan_ms", "cx", "cy", "cz", "rd", "vz_meas"])
+        self.log = None
+        if LOG is not None:
+            LOG.parent.mkdir(parents=True, exist_ok=True)
+            self.log = csv.writer(LOG.open("w", newline=""))
+            self.log.writerow(["t", "phase", "x", "y", "z", "gx", "gy", "gz", "kind", "vx", "vy", "vz",
+                               "fwd_m", "near_m", "n_mem", "plan_ms", "cx", "cy", "cz", "rd", "vz_meas"])
 
     # ------------------------------------------------------------------ sensing
     def _map_update(self, obs):
@@ -468,10 +433,7 @@ class Team1Agent(Agent):
             self.zhist = []
             return
         p = obs.pos + [0.0, 0.0, self.zc]
-        # 1.5 m off on a slope reads the floor half a metre off: v23 seed 2 took a 0.6 m wrong fix on slopes,
-        # then the ceiling it mapped on the way back sat that much too low over a ledge it had to cross
-        hist = getattr(self, "zhist", [])
-        hist = [h for h in hist if obs.t - h[0] <= ZFIX_HOLD_S] + [(obs.t, float(obs.pos[2] - rd))]
+        hist = [h for h in self.zhist if obs.t - h[0] <= ZFIX_HOLD_S] + [(obs.t, float(obs.pos[2] - rd))]
         self.zhist = hist
         fl = [h[1] for h in hist]
         if hist[-1][0] - hist[0][0] < 0.8 * ZFIX_HOLD_S or max(fl) - min(fl) > ZFIX_FLAT:
@@ -553,9 +515,7 @@ class Team1Agent(Agent):
         if self.phase == "back":
             if not self.htried:
                 self.htried = True
-                w0 = time.perf_counter()
                 self.hpath, self.hprog = self._global_home(pos), 0
-                self.home_ms = (time.perf_counter() - w0) * 1000
             if self.hpath is not None and self._follow_home(pos, win):
                 return
             self.hpath = None
@@ -586,7 +546,6 @@ class Team1Agent(Agent):
                 R = self._search_r()
                 inball = (np.linalg.norm(ctr - self.target, axis=1) <= R) & (win.hfloor[tuple(idx.T)] <= SEARCH_LOW_M)
                 if np.any(inball) and self.crumbs:
-                    from scipy.spatial import cKDTree
                     dseen = cKDTree(np.array(self.crumbs)).query(ctr[inball])[0]
                     open_ = dseen > SEARCH_LOOK_M
                     if np.any(open_):
@@ -618,10 +577,8 @@ class Team1Agent(Agent):
                 if not np.isfinite(c) and not np.isnan(c) and k != self.goal_key:
                     continue                         # on the rim, not reached: wait till we see more of the way
                 if not np.isfinite(c):
-                    # outside the window -- or (v30) the goal we chase, on the rim where the search did not get to:
-                    # the track's estimate. Skipped there, it had no score to be kept on, lost to another, and won
-                    # again a step later from outside: the goal swapped every replan for 200 s (rescue_easy seed
-                    # 2). v29 scored every rim frontier so and took worse ones (a pit floor; seed 3 +44 s)
+                    # outside the window, or the goal we chase on the rim the search did not reach: the track's
+                    # estimate (unscored there, the goal swapped away and back every replan)
                     if gdist is None:
                         gdist = self._graph(here)[0] if here is not None else None
                     if gdist is None or e["crumb"] is None or not np.isfinite(gdist[e["crumb"]]):
@@ -643,8 +600,7 @@ class Team1Agent(Agent):
                 if np.linalg.norm(p - self.target) > self._search_r() + DWELL_R:   # not where the survivor is
                     near_t = float(dw_t[np.linalg.norm(dw_c - p, axis=1) < DWELL_R].sum())
                     s += DWELL_W * max(0.0, near_t - DWELL_S)
-                if k != self.goal_key:               # new goals: not one right beside us (fly through, v13). The one
-                    # we chase is exempt: the penalty grew as we closed in and swapped it for a far one, and back
+                if k != self.goal_key:               # new goals: not one right beside us (the chased one is exempt)
                     s += GOAL_NEAR_W * max(0.0, GOAL_MIN_M - float(np.linalg.norm(p - pos)))
                 if k == self.goal_key:
                     keep_s, keep_p = s, p
@@ -670,9 +626,8 @@ class Team1Agent(Agent):
                     if self.map.value(pos + [d[0] * r, d[1] * r, h]) > FREE_T:
                         return False
             return True
-        last = getattr(self, "lean", None)
-        if last is not None and clear(last):
-            return last
+        if self.lean is not None and clear(self.lean):
+            return self.lean
         for a in np.arange(8) * np.pi / 4:
             d = np.array([np.cos(a), np.sin(a)])
             if clear(d):
@@ -683,9 +638,7 @@ class Team1Agent(Agent):
 
     def _aim_dist(self, p, aim):
         """Distance left to the survivor for the frontier score: only what lies beyond the stated error counts,
-        across and up separately, and height DZ_W times. (v17-v19 took DZ_W of the whole height difference
-        and then subtracted the error: a given position 10 m off in height looked 50 m off, and the 20 m
-        error run of rescue_easy went from 405 to 670 s.)"""
+        across and up separately, and height DZ_W times."""
         d = np.asarray(p) - aim
         dxy = max(0.0, float(np.hypot(d[0], d[1])) - self.terr)
         dz = max(0.0, abs(float(d[2])) - self.terr)
@@ -746,8 +699,7 @@ class Team1Agent(Agent):
     def _global_home(self, pos):
         """Shortest path home over the whole map, computed once when the survivor is found. Planning costs no
         simulated time, so a big search is fine. Region: the box of our breadcrumbs (everywhere we flew) plus
-        GLOBAL_PAD_M. Passable voxels as in the window; cost keeps to the middle of the passage, vertical steps
-        cost VERT_W more. Returns the straightened path from pos to the first breadcrumb, or None."""
+        GLOBAL_PAD_M. Passable voxels as in the window; cost keeps to the middle of the passage. Returns the straightened path from pos to the first breadcrumb, or None."""
         if not self.crumbs:
             return None
         C = np.array(self.crumbs)
@@ -776,11 +728,11 @@ class Team1Agent(Agent):
                 * (1.0 + TRACK_W * np.maximum(0.0, dtrack - TRACK_FAR_M))) * RES
         strides = np.array([size[1] * size[2], size[2], 1])
         rows, cols, w = [], [], []
-        for d, vw in ((np.array([1, 0, 0]), 1.0), (np.array([0, 1, 0]), 1.0), (np.array([0, 0, 1]), VERT_W)):
+        for d in NB6[::2]:                     # +x, +y, +z neighbours (the graph is undirected)
             nb = node[flat + int(d @ strides)]
             ok = nb >= 0
             rows.append(np.arange(len(flat))[ok]); cols.append(nb[ok])
-            w.append(0.5 * (cost[ok] + cost[nb[ok]]) * vw)
+            w.append(0.5 * (cost[ok] + cost[nb[ok]]))
         G = coo_matrix((np.concatenate(w), (np.concatenate(rows), np.concatenate(cols))),
                        shape=(len(flat), len(flat))).tocsr()
         ns = node[int(np.ravel_multi_index(tuple(s), size))]
@@ -830,8 +782,7 @@ class Team1Agent(Agent):
         """Path = the rest of the whole-map return path from our segment on it (searched a little ahead of the
         last one, so a path passing near itself cannot make us jump), re-anchored: the window's map path from
         where we are to the farthest point of it within ANCHOR_M that the window reaches, then the rest. Flying
-        the fixed path alone, a run that sagged below a steep leg into a low passage stalled there (v10). False
-        if we are off it by > 6 m."""
+        the fixed path alone, a run that sagged below a steep leg stalled there. False if we are off it by > 6 m."""
         P = self.hpath
         k0, k1 = self.hprog, min(len(P) - 1, self.hprog + 30)
         if k1 <= k0:
@@ -1101,8 +1052,7 @@ class Team1Agent(Agent):
                     self._drop_goal()
                     self.best_d = np.inf
                 else:
-                    # keep best_d: resetting it made the next tick count as progress and zero back_skip at once,
-                    # so a return stuck under a ledge never skipped on (v23 seed 2: 365 s at 27 m from home)
+                    # keep best_d: resetting it counted the next tick as progress and zeroed back_skip at once
                     self.back_skip += 2
                     self.hpath = None            # whole-map path did not work out: the breadcrumbs
                 self.best_t = obs.t
@@ -1116,7 +1066,6 @@ class Team1Agent(Agent):
                 self._plan(obs, pos)
                 self.plan_ms = (time.perf_counter() - w0) * 1000
                 self.next_plan = obs.t + REPLAN_S
-                self.pid.reset()
                 if self.goal is not None and np.any(np.asarray(self.goal) != self.last_goal):
                     self.best_d, self.best_t = np.inf, obs.t       # a new goal: new patience
                     self.last_goal = np.asarray(self.goal).copy()
@@ -1140,15 +1089,15 @@ class Team1Agent(Agent):
         if carrot is None:
             v = np.zeros(3)
         else:
-            v = np.clip(self.pid.update(carrot - pos, dt), -self.vmax, self.vmax)
+            v = np.clip(KP * (carrot - pos), -self.vmax, self.vmax)
         if self.phase in ("explore", "back"):
             v = self._corner_limit(v)
         v, fwd, near = self._limit(obs, v)
         v = np.clip(v, -self.vmax, self.vmax)
         v[2] = np.clip(v[2], -VZ_MAX, VZ_MAX)
         rd = obs.range_down if obs.range_down is not None and np.isfinite(obs.range_down) else np.inf
-        # stuck on the way home: look only 0.75 m up (the suction reach is 0.8 m). A ceiling mapped 0.6 m too low
-        # after a height fix pushed v23 seed 2 down off the ledge it had flown over outbound, again and again
+        # stuck on the way home: look only 0.75 m up (the suction reach is 0.8 m; a ceiling mapped too low after a
+        # height fix kept pushing us down off a ledge we had flown over)
         look = (0.5, 0.75) if self.phase == "back" and self.back_skip >= BACK_LOOK_SKIP else (0.5, 0.75, 1.0, 1.25)
         rock_above = self.phase != "home" and any(self.map.value(pos + [0, 0, h]) >= OCC_T for h in look)
         vz_now = 0.0 if self.prev_z is None else (pos[2] - self.prev_z) / dt
@@ -1162,16 +1111,15 @@ class Team1Agent(Agent):
         elif rock_above and rd > FLOOR_UP_M + 0.4:
             v[2] = min(v[2], -CEIL_DOWN)     # rock just above: the rotor wash would suck us up into it
         elif rd < FLOOR_UP_M:
-            # floor right below: up a little (near the floor rotor dust lands in the map as 'rock above'; pushing
-            # down from it once pinned a run to the floor for 1100 s) -- but not with rock mapped within 1.75 m
-            # above: in a low crevice that climb took a run into the ceiling's suction and broke the frame
+            # floor right below: up a little (rotor dust maps as 'rock above': pushing down from it pins us to the
+            # floor) -- but not with rock within 1.75 m above (in a low crevice that is the ceiling's suction)
             if not any(self.map.value(pos + [0, 0, h]) >= OCC_T for h in (0.5, 0.75, 1.0, 1.25, 1.5, 1.75)):
                 v[2] = max(v[2], 0.3)
             else:
                 v[2] = 0.0
         if self.phase in ("explore", "back") and rd < OPEN_ALT and v[2] < 0.3 and not rock_above \
                 and not any(self.map.value(pos + [0, 0, h]) >= OCC_T for h in np.arange(1.0, OPEN_H + 0.1, 0.5)):
-            v[2] = max(v[2], 0.3 if rd < OPEN_ALT - 0.4 else 0.0)   # open above: stay up (v35)
+            v[2] = max(v[2], 0.3 if rd < OPEN_ALT - 0.4 else 0.0)   # open above: stay up
         if v[2] > VZ_BLIND and self.phase != "home":
             above = [self.map.value(pos + [0, 0, h]) for h in (0.75, 1.25)]
             if any(a > FREE_T for a in above):
@@ -1201,11 +1149,12 @@ class Team1Agent(Agent):
             turn = (want - obs.yaw + np.pi) % (2 * np.pi) - np.pi
             yaw_rate = float(np.clip(1.5 * turn, -YAW_RATE_MAX, YAW_RATE_MAX))
 
-        g = self.goal if self.goal is not None else [np.nan] * 3
-        self.log.writerow([round(obs.t, 1), self.phase, *np.round(pos, 2), *np.round(g, 2), self.goal_kind,
-                           *np.round(v, 2), round(min(fwd, 99), 2), round(min(near, 99), 2), len(self.mem),
-                           round(self.plan_ms), *(np.round(carrot, 2) if carrot is not None else [np.nan] * 3),
-                           round(min(rd, 99), 2), round(vz_now, 2)])
+        if self.log is not None:
+            g = self.goal if self.goal is not None else [np.nan] * 3
+            self.log.writerow([round(obs.t, 1), self.phase, *np.round(pos, 2), *np.round(g, 2), self.goal_kind,
+                               *np.round(v, 2), round(min(fwd, 99), 2), round(min(near, 99), 2), len(self.mem),
+                               round(self.plan_ms), *(np.round(carrot, 2) if carrot is not None else [np.nan] * 3),
+                               round(min(rd, 99), 2), round(vz_now, 2)])
         self.prev_z = pos[2]
         self.prev_vzc = float(v[2])
         return Command(vel=v, yaw_rate=yaw_rate)
