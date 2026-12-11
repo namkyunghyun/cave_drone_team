@@ -1,0 +1,1 @@
+{"success": true, "lap_time_s": 323.5, "rescued_at_s": {"0": 173.0}, "crashed": [], "crash_cause": {}, "battery_dead": [], "out_of_course": [], "collisions": [1], "worst_hit_ms": [0.8], "wall_s": 245, "map": "rescue_easy", "stop": "", "abort": [600.0, 900.0], "target_error_m": 0.0, "agent": "C:\\work\\cave-drone-sim\\runs\\slam\\snapshots\\team1_v30.py", "hits": [[316.6, 0.8]]}

@@ -1,0 +1,1 @@
+{"success": false, "lap_time_s": null, "rescued_at_s": {}, "crashed": [], "crash_cause": {}, "battery_dead": [], "out_of_course": [], "collisions": [2], "worst_hit_ms": [0.45], "wall_s": 564, "map": "rescue_hard", "stop": "", "abort": [600.0, 900.0], "target_error_m": 0.0, "hits": [[335.3, 0.45], [603.0, 0.42]]}

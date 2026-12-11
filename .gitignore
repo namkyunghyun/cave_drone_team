@@ -9,12 +9,14 @@ results/
 data/
 
 # Local outputs and tooling. Kept: the SLAM test tools, patches and version snapshots (runs/slam/*.py,
-# patches/, snapshots/); run outputs (csv, json, npz, logs) stay local.
+# patches/, snapshots/) and every run's result json and queue log; per-tick csv and map npz stay local (216 MB).
 runs/*
 !runs/slam/
 runs/slam/*
 !runs/slam/*.py
 !runs/slam/patches/
 !runs/slam/snapshots/
+!runs/slam/*.json
+!runs/slam/*_suite.log
 .claude/
 *.zip
