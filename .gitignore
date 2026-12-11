@@ -8,7 +8,13 @@ results/
 # Downloaded datasets for sensor calibration (see docs/sensors.md)
 data/
 
-# Local outputs and tooling
-runs/
+# Local outputs and tooling. Kept: the SLAM test tools, patches and version snapshots (runs/slam/*.py,
+# patches/, snapshots/); run outputs (csv, json, npz, logs) stay local.
+runs/*
+!runs/slam/
+runs/slam/*
+!runs/slam/*.py
+!runs/slam/patches/
+!runs/slam/snapshots/
 .claude/
 *.zip

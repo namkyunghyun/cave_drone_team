@@ -1,0 +1,1242 @@
+"""Team1 SLAM agent: map the cave with LiDAR, explore toward the survivor, come back and land.
+
+    python -m cavesim.run --agent agents.team1 --map rescue_easy --drones 1 --lidar lite
+
+No recorded route: everything comes from what the drone senses during this flight.
+
+Localisation  odometry (obs.pos). Outside the cave GPS is back, and the landing uses it.
+Mapping       3D occupancy grid, RES voxels, log-odds. A return adds L_HIT to its voxel, every voxel a beam
+              crosses gets L_MISS, so one stray return (rotor dust) is wiped by the next beam through it.
+Planning      every REPLAN_S: Dijkstra over passable voxels (free, away from rock) in a window around the drone.
+              Frontiers (passable next to unknown) and the window's rim are remembered globally. The goal is
+              the remembered place with the least (cost to get there + straight distance to the survivor):
+              when a branch turns out to be a dead end its frontiers vanish and another one wins.
+              Places outside the window are reached over the breadcrumb graph (where we have flown).
+Control       carrot on the path, the PID from team1_pid on the error to it, braking for rock ahead.
+Mission       enter -> explore -> (survivor within RESCUED_M) -> back over the breadcrumb graph -> GPS landing.
+
+Ideas from agents/planner.py (vDEMO), written anew here: log-odds with free-space carving, frontiers as
+the edge of the known free space, never planning through unknown space, braking for rock in a tube ahead;
+(v14) keeping the chosen frontier until reached or no progress, and searching the target's error ball for
+places not yet flown near while turning the detector round; (v16) a time budget round each frontier (time spent
+within DWELL_R of it), so a cluttered chamber that keeps making new frontiers is left after a while;
+(v17) height-weighted distance to the survivor in the frontier score; (v19) land only when slow; (v20) on the way home, the odometry's vertical drift is followed from the
+floor height recorded at each breadcrumb (range down) and corrected; (v21) the survivor distance counts
+only what lies beyond the stated error, across and up separately; (v22) search places low over the floor; (v23) returns right on us count only if something was near a tick ago;
+(v25) a return that makes no progress skips on along its crumbs and pushes away from a ceiling only within 0.75 m;
+(v26) the height fix is taken over flat floor only; (v27) come down low before landing;
+(v30) the frontier we chase, on the window rim where the search did not reach, is scored like one outside it;
+(v32) a climb that cannot see above leans toward open space so the LiDAR maps the way up;
+(v34) asked down and not going down = stuck to the ceiling: full speed down for a second;
+(v35) with no rock mapped straight above, no lower than OPEN_ALT over the floor (course rule);
+(v38) a return stuck on the map's way twice running flies our own breadcrumbs for a while.
+"""
+import csv
+import heapq
+import time
+from pathlib import Path
+
+import numpy as np
+from scipy import ndimage
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import dijkstra as cs_dijkstra
+
+from agents.team1_pid import PID
+from cavesim.api import Agent, Command, body_rotation, body_to_odom
+
+LOG = Path("runs/team1_log.csv")
+
+# ---- map
+RES = 0.5                 # m, voxel edge
+L_HIT, L_MISS = 8, 3      # log-odds steps (int8 units)
+L_MIN, L_MAX = -20, 40
+OCC_T, FREE_T = 8, -3     # >= OCC_T rock, <= FREE_T free, else unknown
+HIT_MAX_M = 20.0          # farther returns are not added (attitude error moves them by a voxel)
+CARVE_M = 12.0            # beams clear free space this far at most
+CARVE_STEP = 0.35         # m between samples along a beam
+DUST_M = 0.8              # near the floor, returns closer than this are rotor dust: ignored
+GROW = 60                 # voxels added on each side when the grid has to grow
+
+# ---- planning
+WIN_XY, WIN_Z = 20.0, 8.0  # m, half size of the planning window
+CLEAR_V = 1.5             # voxels (centre to rock centre) a passable voxel needs (~0.75 m)
+REPLAN_S = 2.0
+ROUTE_G_W = 0.3           # beyond the window: weight of the map cost to a breadcrumb against graph progress
+VERT_W = 1.0              # vertical steps cost this much more: climbing is slow (0.8 m/s) and blind above
+HIGH_W = 0.0              # path cost x (1 + HIGH_W per metre above FLOOR_OK_M over the floor): fly low, not mid-chamber
+HYST_M = 5.0              # keep the current frontier goal unless another scores this much better
+CENTRE_W = 1.0            # path cost x (1 + CENTRE_W / clearance in voxels): small, so paths stay straight
+GOAL_MIN_M, GOAL_NEAR_W = 6.0, 10.0   # frontier goals nearer than GOAL_MIN_M score GOAL_NEAR_W per metre worse:
+                          # flying to a goal 3 m off meant braking for it, then speeding up again (86-111 s a run)
+REPLAN_NEAR_M = 4.0       # path end this close (frontier goal): plan the next goal already, keep the speed
+EXTEND_M = 3.0            # carrot may run this far past a frontier path's end, along its last leg
+ANCHOR_M = 20.0           # way home: re-plan from where we are to the whole-map path this far ahead (path m)
+NEAR_M = 2.5              # a remembered frontier this close counts as visited: forgotten
+FLOOR_OK_M = 3.0          # frontiers higher than this above the floor below them ...
+FLOOR_W = 2.0             # ... cost this much per metre more (high ones are mostly ceiling the LiDAR cannot see)
+MEM_CELL = 2.0            # m, frontier memory cell
+GOAL_PATIENCE_S = 8.0     # s without getting 0.5 m nearer the frontier we chase: give it up for good
+DZ_W = 5.0                # height counts this much more in a frontier's distance to the survivor: caves are stacked
+                          # levels, and the level right above the survivor is near only as the crow flies
+                          # (rescue_hard: 240 s on the level 70 m above it). Idea and value from agents/planner.py
+DWELL_CELL = 2.0          # m, cell of the dwell map (s spent exploring in each cell)
+DWELL_R = 10.0            # m: time spent this close to a frontier counts against it ...
+DWELL_S = 60.0            # ... beyond this many s ...
+DWELL_W = 0.5             # ... at this many m of score per s. A chamber full of columns keeps making new small
+                          # frontiers behind them (course_gen101: 600 s in one 15 m chamber); this lets us leave.
+                          # (v15 counted per 16 m grid cube: the chamber spread over four, so it came too late)
+MEM_FAILS = 3             # unreachable from inside the window this many times: forgotten
+CRUMB_M = 2.0             # m between breadcrumbs
+LINK_M = 3.0              # breadcrumbs this close are joined in the graph
+TARGET_Z = 1.0            # m above the survivor we aim at
+LOOK_H = 2.0              # m: before a detection, stand off this far sideways from the target (the detector
+                          # sees +-60 deg off the nose: straight below it sees nothing)
+LOOK_S = 10.0             # s within 3 m of the target with no detection: the target is off, search on
+SEARCH_MIN_M = 5.0        # search ball round the given target: at least this radius, or the stated error
+SEARCH_LOOK_M = 4.0       # a place within this of where we have flown counts as looked at (detector 6 m, +-60 deg)
+SEARCH_LOW_M = 1.5        # search places at most this high over the floor: survivors lie on the floor and the detector
+                          # sees +-60 deg off the nose, so from 2.7 m right above one it sees nothing (v21: 2.8 m from
+                          # the survivor at 300 s of a 20 m error run, found only at 433 s)
+SEARCH_SPIN = 0.6         # rad/s yaw while inside the search ball: the detector looks all round as we go
+RESCUED_M = 2.7           # survivor fix this close = rescued (the rule: 3 m, in sight; a detection is in sight)
+
+# ---- control
+KP, KI, KD = 0.8, 0.0, 0.0
+CARROT_M = 4.0           # m ahead on the path: KP * CARROT_M (3.2) is the cruise speed command, above VMAX
+VMAX = 3.0               # m/s (the airframe's limit); rock ahead brakes it (BRAKE_A, BRAKE_MARGIN)
+BRAKE_A = 3.0             # m/s^2 counted on for braking (25 deg tilt gives ~4.6)
+BRAKE_MARGIN = 0.6        # m left in front of rock once stopped
+TUBE_R = 0.5              # m, rock this close to the line ahead counts
+RED_M, PUSH_V = 0.5, 0.8  # red zone: rock closer than this pushes us off at up to PUSH_V
+YELLOW_M = 1.2            # yellow zone (the guide's turbulence distance): closing speed capped ...
+CLOSE_K = 2.0             # ... at CLOSE_K * (distance - RED_M) m/s toward that rock
+YELLOW_K = 40             # nearest returns checked for the closing speed
+PASS_M = 0.55             # rock ahead farther than this from our line of flight is passed, not hit
+PERSIST_M, PERSIST_PREV_M = 0.5, 0.85   # returns within PERSIST_M count only once confirmed: BLIP_N of them in the
+                          # band PERSIST_M..PERSIST_PREV_M the tick before (rock 0.3 m off was 0.3-0.6 m off a tick earlier
+                          # at up to 3 m/s), and then for as long as BLIP_N stay within PERSIST_PREV_M. Clusters
+                          # at 0.3 m that come and go every 0.5 s (not rock: no hits) reversed the command ~200 times a
+                          # leg, and each time we braked and sped up again
+BLIP_M, BLIP_N = 0.45, 3  # returns nearer than BLIP_M count only when at least BLIP_N of them (else noise)
+BEND_DEG = 25.0           # path bends sharper than this are corners: slow down before them
+YAW_RATE_MAX = 0.8
+STUCK_S, STUCK_M = 8.0, 1.0   # no metre closer to the goal in this long: drop the goal
+VZ_MAX = 1.2              # m/s up or down
+FLOOR_UP_M = 0.6          # m: closer to the floor than this, climb at 0.3 m/s (and no ceiling push below 1 m)
+SUCK_VZ = 0.6             # m/s: climbing faster than this while asking for less = ceiling suction
+PIN_S, PIN_HOLD_S = 0.8, 1.0   # v34: asked down this long (s) without going down = stuck to the ceiling: full
+                          # VZ_MAX down, held PIN_HOLD_S (out of the 0.8 m suction band). Lag alone stays under 0.8 s
+OPEN_ALT, OPEN_H = 2.2, 20.0   # v35: no rock mapped within OPEN_H m straight above: do not go down below OPEN_ALT m
+                          # over the floor (the course ends where rock is not within 30 m above; seen at 1.5 m)
+CEIL_DOWN = 0.4           # m/s down when the map has rock within 1.25 m above (ceiling effect reaches 0.8 m)
+LEAN_V, LEAN_CLEAR_M = 0.6, 2.0   # v32: a climb held to VZ_BLIND (nothing above mapped free) drifts LEAN_V m/s toward
+                          # the side most open for LEAN_CLEAR_M: the LiDAR sees +-45 deg, so from 1 m aside it maps
+                          # 1 m up -- the climb ahead comes into view and goes at VZ_MAX instead of VZ_BLIND
+VZ_BLIND = 0.3            # m/s up while the space above is not mapped free (the LiDAR cannot see up there)
+
+# ---- home
+GPS_HOLD = 1.0
+HOME_GAIN_M = 2.0         # a crumb is a goal home only if it leaves this much less track to go than ours
+BACK_LOOK_SKIP = 2        # back_skip at which the ceiling push looks only 0.75 m up (stuck at least STUCK_S)
+BACK_RETRACE, RETRACE_M = 4, 12.0   # v38: back_skip this high (stuck twice running): fly our own breadcrumbs, not
+                          # the map's way, for RETRACE_M m of track (the map's way had us under a ledge for 520 s)
+HOME_TAIL = 5             # track crumbs appended after it
+CARROT_BACK_M = 4.0       # carrot on the way home (the head of the path is straightened on the map)
+HOME_ALT, HOME_R = 2.5, 1.5   # m above the ground on the GPS leg (higher: the ground stays out of the braking tube)
+ZFIX_AGE_S = 60.0         # height fix: breadcrumbs older than this (s) ...
+ZFIX_R = 1.5              # ... and within this horizontally hold the floor height we saw there (odometry z - range
+ZFIX_RATE = 0.1           # down). Where we fly again, our floor height should match: the difference is the odometry's
+ZFIX_MAX = 4.0            # vertical drift since, followed at most ZFIX_RATE m/s, never beyond ZFIX_MAX. Without it the
+                          # way home ran 1.2 m low against the map of the way in: the drone sat on the floor of a
+                          # passage it had flown at 1.6 m, 150 s and 70 hits (cave_circuit_practice_02)
+ZFIX_FLAT = 0.3           # v26: fix only over flat floor -- the floor below us over the last ZFIX_HOLD_S, the crumbs
+ZFIX_HOLD_S = 1.0         # used and each one's track neighbours all within ZFIX_FLAT (1.5 m off on a slope = 0.5 m off)
+LAND_ALT, LAND_NEAR_M = 0.8, 4.0   # v27: within LAND_NEAR_M of the base come down to LAND_ALT above the ground and land
+                          # only there: the landing from HOME_ALT sped up all the way and touched at 1.45 m/s (v26
+                          # seed 4; 2 m/s breaks the frame)
+LAND_V = 0.3              # m/s: land only this slow over the ground. Landing cannot be undone, and a landing begun at
+                          # 2.2 m/s slid 4 m off the base and out of the 3 m circle (v18 rescue_easy seed 0)
+HOME_STUCK, HOME_GIVE_UP_M = 20.0, 2.5   # no progress this long and within this of the base: land there
+GLOBAL_PAD_M = 4.0        # whole-map return plan: crop the map to the breadcrumbs' box plus this
+GLOBAL_CENTRE_W = 2.0     # its cost x (1 + GLOBAL_CENTRE_W / clearance in voxels): keep to the middle
+TRACK_FAR_M, TRACK_W = 2.0, 0.3   # ... and x (1 + TRACK_W per metre farther than TRACK_FAR_M from where we flew):
+                          # the map is surest along our track (one return path cut under the ceiling near the
+                          # entrance through 'free' space that was rock)
+SMOOTH_CLEAR_V = 2.0      # straightened legs keep this clearance (voxels, ~1 m) unless the raw path has less
+SMOOTH_LOOK = 6           # straightening: stop extending a leg after this many failed points in a row
+
+NB6 = np.array([(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)])
+
+
+# ============================================================================ map
+class VoxelMap:
+    """Dense int8 log-odds grid that grows as the drone goes. Cell c covers [c, c+1) * RES."""
+
+    def __init__(self):
+        self.L = None
+        self.c0 = None            # global cell index of L[0, 0, 0]
+
+    @staticmethod
+    def cell(p):
+        return np.floor(np.asarray(p) / RES).astype(np.int64)
+
+    @staticmethod
+    def centre(c):
+        return (np.asarray(c) + 0.5) * RES
+
+    def _fit(self, cmin, cmax):
+        if self.L is None:
+            self.c0 = cmin - GROW
+            self.L = np.zeros(cmax - cmin + 1 + 2 * GROW, np.int8)
+            return
+        c1 = self.c0 + np.array(self.L.shape) - 1
+        if np.all(cmin >= self.c0) and np.all(cmax <= c1):
+            return
+        n0 = np.where(cmin < self.c0, cmin - GROW, self.c0)
+        n1 = np.where(cmax > c1, cmax + GROW, c1)
+        new = np.zeros(n1 - n0 + 1, np.int8)
+        o = self.c0 - n0
+        s = self.L.shape
+        new[o[0]:o[0] + s[0], o[1]:o[1] + s[1], o[2]:o[2] + s[2]] = self.L
+        self.L, self.c0 = new, n0
+
+    def integrate(self, free_pts, hit_pts):
+        pts = np.vstack([free_pts, hit_pts]) if len(hit_pts) else free_pts
+        if len(pts) == 0:
+            return
+        cells = self.cell(pts)
+        self._fit(cells.min(0), cells.max(0))
+        flat = self.L.reshape(-1)
+        for c, step in ((cells[:len(free_pts)], -L_MISS), (cells[len(free_pts):], L_HIT)):
+            if len(c) == 0:
+                continue
+            u = np.unique(np.ravel_multi_index((c - self.c0).T, self.L.shape))
+            flat[u] = np.clip(flat[u].astype(np.int16) + step, L_MIN, L_MAX).astype(np.int8)
+
+    def crop(self, cmin, size):
+        """Copy of the grid from global cell cmin, `size` cells; outside the grid = unknown (0)."""
+        out = np.zeros(size, np.int8)
+        if self.L is None:
+            return out
+        a = np.maximum(cmin, self.c0)
+        b = np.minimum(cmin + size, self.c0 + np.array(self.L.shape))
+        if np.any(b <= a):
+            return out
+        sa, sb = a - cmin, b - cmin
+        la, lb = a - self.c0, b - self.c0
+        out[sa[0]:sb[0], sa[1]:sb[1], sa[2]:sb[2]] = self.L[la[0]:lb[0], la[1]:lb[1], la[2]:lb[2]]
+        return out
+
+    def value(self, p):
+        if self.L is None:
+            return 0
+        c = self.cell(p) - self.c0
+        if np.any(c < 0) or np.any(c >= self.L.shape):
+            return 0
+        return int(self.L[tuple(c)])
+
+
+# ============================================================================ planning window
+class Window:
+    """Passable voxels, clearance, frontiers and one Dijkstra run, around the drone."""
+
+    def __init__(self, vmap, pos, staging_box):
+        half = np.array([WIN_XY, WIN_XY, WIN_Z])
+        self.cmin = VoxelMap.cell(pos - half)
+        self.size = VoxelMap.cell(pos + half) - self.cmin + 1
+        L = vmap.crop(self.cmin, self.size)
+        occ, free = L >= OCC_T, L <= FREE_T
+        unknown = ~occ & ~free
+        self.clear = ndimage.distance_transform_edt(~occ)          # voxels to the nearest rock
+        pas = free & (self.clear >= CLEAR_V)
+        pas[[0, -1], :, :] = pas[:, [0, -1], :] = pas[:, :, [0, -1]] = False   # keep searches inside
+        self.pas = pas
+        # frontier: passable with an unknown neighbour beside it
+        fr = np.zeros_like(pas)
+        for d in NB6[:4]:                 # sideways only: straight above/below is the LiDAR's blind cone
+            fr |= np.roll(unknown, tuple(-d), axis=(0, 1, 2))
+        fr &= pas
+        rim = np.zeros_like(pas)                                   # the window's edge, one voxel in
+        rim[[1, -2], :, :] = rim[:, [1, -2], :] = rim[:, :, [1, -2]] = True
+        cand = fr | (rim & pas)
+        if staging_box is not None:                                 # outdoors is not where the survivor is
+            lo, hi = np.asarray(staging_box, float)
+            ctr = self.centres(np.argwhere(cand))
+            inside = np.all((ctr >= lo) & (ctr <= hi), axis=1)
+            idx = np.argwhere(cand)[inside]
+            cand[tuple(idx.T)] = False
+        self.frontier, self.cand = fr, cand
+        self.occ = occ
+        zi = np.arange(self.size[2])[None, None, :]
+        last = np.maximum.accumulate(np.where(occ, zi, -1), axis=2)     # nearest rock below, per column
+        self.hfloor = np.where(last >= 0, (zi - last) * RES, 99.0)
+        self.cand &= (self.hfloor >= 1.0) & (self.hfloor < 99.0)     # not down on the floor, floor seen
+        self.g = None
+
+    def centres(self, idx):
+        return VoxelMap.centre(np.asarray(idx) + self.cmin)
+
+    def index(self, p):
+        i = VoxelMap.cell(p) - self.cmin
+        return i if np.all(i >= 0) and np.all(i < self.size) else None
+
+    def reached(self, p):
+        """Index of p's voxel, or of a face neighbour, that the last Dijkstra run reached; else None."""
+        i = self.index(p)
+        if i is None or self.g is None:
+            return None
+        for d in np.vstack([[0, 0, 0], NB6]):
+            j = i + d
+            if np.all(j >= 0) and np.all(j < self.size) and np.isfinite(self.g[tuple(j)]):
+                return j
+        return None
+
+    def inner(self, p, margin=2):
+        i = VoxelMap.cell(p) - self.cmin
+        return np.all(i >= margin) and np.all(i < self.size - margin)
+
+    def dijkstra(self, start_p, budget=60000):
+        """Costs (m) from the drone to every passable voxel it reaches; parents for the paths."""
+        shape = self.size
+        n = int(np.prod(shape))
+        pas = self.pas.reshape(-1).copy()
+        cost = ((1.0 + CENTRE_W / np.maximum(self.clear, 1.0))           # a little toward the middle
+                * (1.0 + HIGH_W * np.maximum(0.0, self.hfloor - FLOOR_OK_M))).reshape(-1) * RES   # and low
+        g = np.full(n, np.inf)
+        par = np.full(n, -1, np.int64)
+        s = self.index(start_p)
+        if s is None:
+            self.g, self.par = g.reshape(shape), par
+            return
+        st = int(np.ravel_multi_index(tuple(s), shape))
+        # The drone itself may sit too close to rock to be "passable": let it start from there.
+        near = [st] + [st + int(np.ravel_multi_index(tuple(s + d), shape)) - st for d in NB6
+                       if np.all(s + d >= 0) and np.all(s + d < shape)]
+        for v in near:
+            if not self.occ.reshape(-1)[v]:
+                pas[v] = True
+        strides = np.array([shape[1] * shape[2], shape[2], 1])
+        offs = [(int(d @ strides), VERT_W if d[2] else 1.0) for d in NB6]
+        g[st] = 0.0
+        heap = [(0.0, st)]
+        k = 0
+        while heap and k < budget:
+            d0, u = heapq.heappop(heap)
+            if d0 > g[u]:
+                continue
+            k += 1
+            for o, w in offs:
+                v = u + o
+                if pas[v]:
+                    nd = d0 + cost[v] * w
+                    if nd < g[v]:
+                        g[v] = nd
+                        par[v] = u
+                        heapq.heappush(heap, (nd, v))
+        self.g, self.par = g.reshape(shape), par
+
+    def path_to(self, idx):
+        shape = self.size
+        v = int(np.ravel_multi_index(tuple(idx), shape))
+        out = []
+        while v >= 0:
+            out.append(np.unravel_index(v, shape))
+            v = int(self.par[v])
+        return self.centres(np.array(out[::-1]))
+
+    def line_free(self, a, b):
+        n = int(np.linalg.norm(b - a) / (RES * 0.5)) + 1
+        for t in np.linspace(0, 1, n + 1):
+            i = self.index(a + (b - a) * t)
+            if i is None or not self.pas[tuple(i)]:
+                return False
+        return True
+
+    def smooth(self, path):
+        """Drop points while the straight line between the kept ones stays in passable space."""
+        if len(path) < 3:
+            return path
+        out, i = [path[0]], 0
+        while i < len(path) - 1:
+            j = len(path) - 1
+            while j > i + 1 and not self.line_free(path[i], path[j]):
+                j -= 1
+            out.append(path[j])
+            i = j
+        return np.array(out)
+
+
+# ============================================================================ agent
+class Team1Agent(Agent):
+    def __init__(self, drone_id, n_drones, info):
+        super().__init__(drone_id, n_drones, info)
+        self.map = VoxelMap()
+        self.base = np.array(info["base"], float)
+        self.target = np.array(info["target"], float)
+        self.terr = float(info.get("target_error_m", 0.0) or 0.0)   # the target may be this far off
+        self.entry = [np.array(p, float) for p in (info.get("entrance_route") or [])]
+        self.box = info.get("staging_box")
+        self.mount = np.array(info.get("lidar_mount", [0, 0, 0]), float)
+        self.vmax = np.array([info["max_speed_xy"], info["max_speed_xy"], info["max_speed_z"]])
+        self.pid = PID(KP, KI, KD)
+        self.phase = "enter" if self.entry else "explore"
+        self.entry_i = 0
+        self.crumbs, self.adj = [], []      # breadcrumb graph: positions, neighbour lists
+        self.mem = {}                       # frontier memory: key -> {"p", "crumb", "fails"}
+        self.dwell = {}                     # dwell cell -> s spent exploring there
+        self.banned = set()                 # memory cells reached or given up: never remembered again
+        self.chase = (None, np.inf, 0.0)    # (goal key, best distance to it, when it last got 0.5 m better)
+        self.path, self.goal, self.goal_kind, self.goal_key = None, None, "", None
+        self.corner = None
+        self.back_skip = 0                  # crumbs skipped on the way home after getting stuck
+        self.home_gd = None                 # breadcrumb-graph distance of every crumb to the first one
+        self.retrace_to = None              # v38: fly the crumbs until the track left is below this
+        self.hpath, self.hprog, self.htried = None, 0, False   # whole-map return path, our segment on it
+        self.home_ms = 0.0
+        self.next_plan = 0.0
+        self.win = None
+        self.survivor = None                # detector fix, odom frame
+        self.target_done, self.look_t = False, None   # target place searched without a detection
+        self.gps_off, self.gps_since = None, None
+        self.last_t = None
+        self.prev_z = None
+        self.prev_vzc, self.pin_s, self.unpin_t = 0.0, 0.0, -1.0   # v34: last vz asked, time asked down without going
+        self.zc = 0.0                       # height fix added to the odometry z (see ZFIX_*)
+        self.crumb_floor, self.crumb_t = [], []   # per breadcrumb: floor height below it, time laid
+        self.P = None                       # corrected position this tick
+        self.prev_band, self.close_ok = 0, False   # returns in the confirm band last tick; near returns confirmed
+        self.prev_xy, self.vxy = None, 9.9   # last position (xy) and measured ground speed
+        self.plan_t = -1.0
+        self.carrot = None
+        self.half = 0
+        self.best_d, self.best_t = np.inf, 0.0
+        self.last_goal = np.full(3, np.nan)
+        self.dbg_pts = []
+        self.plan_ms = 0.0
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        self.log = csv.writer(LOG.open("w", newline=""))
+        self.log.writerow(["t", "phase", "x", "y", "z", "gx", "gy", "gz", "kind", "vx", "vy", "vz",
+                           "fwd_m", "near_m", "n_mem", "plan_ms", "cx", "cy", "cz", "rd", "vz_meas"])
+
+    # ------------------------------------------------------------------ sensing
+    def _map_update(self, obs):
+        if obs.lidar_ranges is None or len(obs.lidar_ranges) == 0:
+            return
+        R = body_rotation(obs.roll, obs.pitch, obs.yaw)
+        origin = self.P + R @ np.asarray(obs.lidar_mount if obs.lidar_mount is not None else self.mount, float)
+        dirs = np.asarray(obs.lidar_dirs) @ R.T
+        r = np.asarray(obs.lidar_ranges, float)
+        self.half ^= 1                       # carve with half the beams per sweep (time)
+        idx = np.arange(len(r))
+        ok = np.isfinite(r)
+        dusty = obs.range_down is not None and np.isfinite(obs.range_down) and obs.range_down < 1.0
+        if dusty:
+            ok &= r > DUST_M
+        hit = ok & (r < HIT_MAX_M)
+        hits = origin + dirs[hit] * r[hit, None]
+        cv = ok & (idx % 2 == self.half)
+        lim = np.minimum(r[cv], CARVE_M) - 0.6 * RES     # stop short of the voxel the return is in
+        k = int(CARVE_M / CARVE_STEP)
+        ts = CARVE_STEP * (np.arange(k) + 1)
+        m = ts[None, :] < lim[:, None]
+        free = (origin + dirs[cv][:, None, :] * ts[None, :, None])[m]
+        self.map.integrate(free, hits)
+
+    def _sense(self, obs):
+        self._map_update(obs)
+        for det in obs.detections:
+            if det.type == "survivor":
+                self.survivor = body_to_odom(obs, np.asarray(det.rel_pos)[None])[0] + [0.0, 0.0, self.zc]
+        if not self.crumbs or np.linalg.norm(self.P - self.crumbs[-1]) >= CRUMB_M:
+            if self.phase in ("enter", "explore"):
+                self._add_crumb(self.P.copy())
+                rd = obs.range_down
+                ok = rd is not None and np.isfinite(rd) and rd < 4.0
+                self.crumb_floor.append(self.P[2] - rd if ok else np.nan)
+                self.crumb_t.append(obs.t)
+        if obs.gps is None:
+            self.gps_since = None
+        else:
+            off = np.asarray(obs.gps, float) - self.P
+            self.gps_off = off if self.gps_off is None else 0.9 * self.gps_off + 0.1 * off
+            if self.gps_since is None:
+                self.gps_since = obs.t
+
+    def _zfix(self, obs, dt):
+        """Follow the odometry's vertical drift on the way home: the floor below breadcrumbs laid long ago
+        (in the map's frame) against the floor below us now (odometry z + fix - range down)."""
+        if self.phase not in ("back", "home") or not self.crumbs:
+            return
+        rd = obs.range_down
+        if rd is None or not np.isfinite(rd) or rd > 4.0:
+            self.zhist = []
+            return
+        p = obs.pos + [0.0, 0.0, self.zc]
+        # 1.5 m off on a slope reads the floor half a metre off: v23 seed 2 took a 0.6 m wrong fix on slopes,
+        # then the ceiling it mapped on the way back sat that much too low over a ledge it had to cross
+        hist = getattr(self, "zhist", [])
+        hist = [h for h in hist if obs.t - h[0] <= ZFIX_HOLD_S] + [(obs.t, float(obs.pos[2] - rd))]
+        self.zhist = hist
+        fl = [h[1] for h in hist]
+        if hist[-1][0] - hist[0][0] < 0.8 * ZFIX_HOLD_S or max(fl) - min(fl) > ZFIX_FLAT:
+            return
+        C = np.array(self.crumbs)
+        F, T0 = np.array(self.crumb_floor), np.array(self.crumb_t)
+        sel = (np.linalg.norm((C - p)[:, :2], axis=1) < ZFIX_R) & np.isfinite(F) & (obs.t - T0 > ZFIX_AGE_S)             & (np.abs(C[:, 2] - p[2]) < 4.0)
+        if not np.any(sel):
+            return
+        Fn = np.abs(np.diff(F))                           # step to the next crumb's floor
+        nb = np.maximum(np.r_[0.0, Fn], np.r_[Fn, 0.0])   # worst step to either neighbour (nan: no floor read)
+        sel &= ~(nb > ZFIX_FLAT) & ~np.isnan(nb)
+        if not np.any(sel) or np.ptp(F[sel]) > ZFIX_FLAT:
+            return
+        err = float(np.median(F[sel])) - (p[2] - rd)     # > 0: we read low against the map
+        if abs(err) > 3.0:
+            return                                        # not the same floor (a level above or below)
+        step = float(np.clip(err, -ZFIX_RATE * dt, ZFIX_RATE * dt))
+        self.zc = float(np.clip(self.zc + step, -ZFIX_MAX, ZFIX_MAX))
+
+    def _add_crumb(self, p):
+        i = len(self.crumbs)
+        self.crumbs.append(p)
+        self.adj.append([])
+        for j in range(i):
+            d = np.linalg.norm(self.crumbs[j] - p)
+            if j == i - 1 or d < LINK_M:
+                self.adj[i].append((j, d))
+                self.adj[j].append((i, d))
+
+    def _nearest_crumb(self, p):
+        if not self.crumbs:
+            return None
+        return int(np.argmin(np.linalg.norm(np.array(self.crumbs) - p, axis=1)))
+
+    def _graph(self, src):
+        """Dijkstra over the breadcrumb graph: distances and parents from crumb src."""
+        n = len(self.crumbs)
+        dist, par = np.full(n, np.inf), np.full(n, -1)
+        dist[src] = 0.0
+        heap = [(0.0, src)]
+        while heap:
+            d, u = heapq.heappop(heap)
+            if d > dist[u]:
+                continue
+            for v, w in self.adj[u]:
+                if d + w < dist[v]:
+                    dist[v], par[v] = d + w, u
+                    heapq.heappush(heap, (d + w, v))
+        return dist, par
+
+    # ------------------------------------------------------------------ planning
+    def _remember(self, win, pos):
+        """Refresh the frontier memory with what the window shows."""
+        key = lambda p: tuple(np.floor(p / MEM_CELL).astype(int))
+        for k in list(self.mem):                 # inside the window and not a frontier any more: forget
+            e = self.mem[k]
+            if win.inner(e["p"], 3):
+                i = win.index(e["p"])
+                if not win.cand[tuple(i)]:
+                    del self.mem[k]
+        c = self._nearest_crumb(pos)
+        idx = np.argwhere(win.cand)
+        for p, h in zip(win.centres(idx), win.hfloor[tuple(idx.T)]):
+            k = key(p)
+            if k not in self.mem and k not in self.banned:
+                self.mem[k] = {"p": p, "crumb": c, "fails": 0, "h": float(h)}
+            elif k in self.mem:            # (a banned cell is in neither)
+                self.mem[k]["h"] = float(h)
+
+    def _plan(self, obs, pos):
+        win = Window(self.map, pos, self.box)
+        win.dijkstra(pos)
+        self.win = win
+        occ = win.centres(np.argwhere(win.occ))
+        self.dbg_pts = occ[:: len(occ) // 3000 + 1] if len(occ) > 3000 else occ
+        aim = self.survivor + [0, 0, TARGET_Z] if self.survivor is not None else self.target + [0, 0, TARGET_Z]
+
+        if self.phase == "back":
+            if not self.htried:
+                self.htried = True
+                w0 = time.perf_counter()
+                self.hpath, self.hprog = self._global_home(pos), 0
+                self.home_ms = (time.perf_counter() - w0) * 1000
+            if self.hpath is not None and self._follow_home(pos, win):
+                return
+            self.hpath = None
+            self._plan_home(win, pos)
+            return
+        self._remember(win, pos)
+
+        # 1. the survivor's place, if a passable voxel near it is reached
+        best, best_s, kind = None, np.inf, ""
+        idx = np.argwhere(np.isfinite(win.g))
+        if len(idx):
+            ctr = win.centres(idx)
+            dt = np.linalg.norm(ctr - aim, axis=1)
+            if self.survivor is not None:
+                near = dt < 2.0
+                sc = win.g[tuple(idx.T)] + 3 * dt
+            else:                                # not seen yet: a place beside it, with the target in view
+                hd = np.linalg.norm((ctr - self.target)[:, :2], axis=1)
+                near = (dt < 3.0) & (hd > 1.0) & (not self.target_done)
+                sc = win.g[tuple(idx.T)] + 3 * np.abs(hd - LOOK_H) + 2 * np.abs(ctr[:, 2] - aim[2])
+            if np.any(near):
+                j = np.flatnonzero(near)[np.argmin(sc[near])]
+                best, best_s, kind = ctr[j], -1.0, "target"
+            # 1b. search: the target is off by up to terr (or we stood there and saw nothing). Places inside the
+            # ball round it that we have not flown near yet: nearest the given position first, then nearest us.
+            # (Mapped is not searched: the LiDAR sees a chamber from afar, the detector needs us in it.)
+            if best is None and self.survivor is None and self._searching():
+                R = self._search_r()
+                inball = (np.linalg.norm(ctr - self.target, axis=1) <= R) & (win.hfloor[tuple(idx.T)] <= SEARCH_LOW_M)
+                if np.any(inball) and self.crumbs:
+                    from scipy.spatial import cKDTree
+                    dseen = cKDTree(np.array(self.crumbs)).query(ctr[inball])[0]
+                    open_ = dseen > SEARCH_LOOK_M
+                    if np.any(open_):
+                        c2 = ctr[inball][open_]
+                        sc2 = win.g[tuple(idx[inball][open_].T)] + np.linalg.norm(c2 - self.target, axis=1)
+                        j = int(np.argmin(sc2))
+                        best, best_s, kind = c2[j], float(sc2[j]), "search"
+
+        # 2. remembered frontiers: cost to get there + straight distance to the survivor
+        if best is None and self.mem:
+            gdist = None
+            prev_key, keep_s, keep_p, new_key = self.goal_key, np.inf, None, None
+            here = self._nearest_crumb(pos)
+            dw_c = (np.array(list(self.dwell.keys()), float).reshape(-1, 3) + 0.5) * DWELL_CELL
+            dw_t = np.array(list(self.dwell.values()), float)
+            for k, e in list(self.mem.items()):
+                p = e["p"]
+                if np.linalg.norm(p - pos) < NEAR_M:
+                    del self.mem[k]                  # been there (and the LiDAR has seen round it)
+                    self.banned.add(k)
+                    continue
+                i = win.index(p)
+                c = win.g[tuple(i)] if i is not None and win.inner(p, 1) else np.nan
+                if not np.isfinite(c) and win.inner(p, 3):   # well inside the window and not reached: no way there
+                    e["fails"] += 1
+                    if e["fails"] >= MEM_FAILS:
+                        del self.mem[k]
+                    continue
+                if not np.isfinite(c) and not np.isnan(c) and k != self.goal_key:
+                    continue                         # on the rim, not reached: wait till we see more of the way
+                if not np.isfinite(c):
+                    # outside the window -- or (v30) the goal we chase, on the rim where the search did not get to:
+                    # the track's estimate. Skipped there, it had no score to be kept on, lost to another, and won
+                    # again a step later from outside: the goal swapped every replan for 200 s (rescue_easy seed
+                    # 2). v29 scored every rim frontier so and took worse ones (a pit floor; seed 3 +44 s)
+                    if gdist is None:
+                        gdist = self._graph(here)[0] if here is not None else None
+                    if gdist is None or e["crumb"] is None or not np.isfinite(gdist[e["crumb"]]):
+                        continue
+                    c = gdist[e["crumb"]] + np.linalg.norm(p - self.crumbs[e["crumb"]])
+                if k == self.goal_key:               # the one we chase: is the way there getting shorter? (path cost, not
+                    # straight distance: backing out of a dead end to reach it is progress)
+                    d = float(c)
+                    ck, cbest, ct = self.chase
+                    if ck != k:
+                        self.chase = (k, d, obs.t)
+                    elif d < cbest - 0.5:
+                        self.chase = (k, d, obs.t)
+                    elif obs.t - ct > GOAL_PATIENCE_S:   # chased in circles or out of reach (under the floor)
+                        del self.mem[k]
+                        self.banned.add(k)
+                        continue
+                s = c + self._aim_dist(p, aim) + FLOOR_W * max(0.0, e["h"] - FLOOR_OK_M)
+                if np.linalg.norm(p - self.target) > self._search_r() + DWELL_R:   # not where the survivor is
+                    near_t = float(dw_t[np.linalg.norm(dw_c - p, axis=1) < DWELL_R].sum())
+                    s += DWELL_W * max(0.0, near_t - DWELL_S)
+                if k != self.goal_key:               # new goals: not one right beside us (fly through, v13). The one
+                    # we chase is exempt: the penalty grew as we closed in and swapped it for a far one, and back
+                    s += GOAL_NEAR_W * max(0.0, GOAL_MIN_M - float(np.linalg.norm(p - pos)))
+                if k == self.goal_key:
+                    keep_s, keep_p = s, p
+                if s < best_s:
+                    best, best_s, kind, new_key = p, s, "frontier", k
+            if best is not None:
+                self.goal_key = new_key
+                if keep_p is not None and keep_s < best_s + HYST_M:       # not clearly better: stay the course
+                    best, self.goal_key = keep_p, prev_key
+        self.goal, self.goal_kind = best, kind
+        if kind != "frontier":
+            self.goal_key = None                 # not chasing a frontier: no patience clock on an old one
+        self.path = self._route(win, pos, best) if best is not None else None
+        if self.path is None and kind == "frontier":
+            self._drop_goal()
+
+    def _lean_dir(self, pos):
+        """Unit xy direction with free map out to LEAN_CLEAR_M at our height and 0.5 m up (the last one while it
+        stays so), else zero."""
+        def clear(d):
+            for r in np.arange(0.5, LEAN_CLEAR_M + 0.01, 0.5):
+                for h in (0.0, 0.5):
+                    if self.map.value(pos + [d[0] * r, d[1] * r, h]) > FREE_T:
+                        return False
+            return True
+        last = getattr(self, "lean", None)
+        if last is not None and clear(last):
+            return last
+        for a in np.arange(8) * np.pi / 4:
+            d = np.array([np.cos(a), np.sin(a)])
+            if clear(d):
+                self.lean = d
+                return d
+        self.lean = None
+        return np.zeros(2)
+
+    def _aim_dist(self, p, aim):
+        """Distance left to the survivor for the frontier score: only what lies beyond the stated error counts,
+        across and up separately, and height DZ_W times. (v17-v19 took DZ_W of the whole height difference
+        and then subtracted the error: a given position 10 m off in height looked 50 m off, and the 20 m
+        error run of rescue_easy went from 405 to 670 s.)"""
+        d = np.asarray(p) - aim
+        dxy = max(0.0, float(np.hypot(d[0], d[1])) - self.terr)
+        dz = max(0.0, abs(float(d[2])) - self.terr)
+        return float(np.hypot(dxy, DZ_W * dz))
+
+    def _search_r(self):
+        return max(SEARCH_MIN_M, self.terr)
+
+    def _searching(self):
+        return self.terr > 0.0 or self.target_done
+
+    def _route(self, win, pos, goal):
+        """Path to goal over the map. In the window: the Dijkstra tree. Beyond it: to the breadcrumb the window
+        reaches that is nearest the goal along the breadcrumb graph (map cost to it, weighted ROUTE_G_W, breaks
+        ties). With weight 1 the crumb we are at always won: a 6-connected grid path is longer than the track."""
+        i = win.index(goal)
+        if i is not None and np.isfinite(win.g[tuple(i)]):
+            return win.smooth(win.path_to(i))
+        there = self._nearest_crumb(goal)
+        if there is None:
+            return None
+        gd = self._graph(there)[0]
+        best, best_s = None, np.inf
+        for c, p in enumerate(self.crumbs):
+            if not np.isfinite(gd[c]):
+                continue
+            j = win.reached(p)
+            if j is None:
+                continue
+            sc = gd[c] + ROUTE_G_W * win.g[tuple(j)]   # progress along our track first; the map cost breaks ties
+            if sc < best_s:
+                best, best_s = j, sc
+        if best is not None:
+            path = win.smooth(win.path_to(best))
+            if np.linalg.norm(path[-1] - pos) > 1.5:
+                return path
+        # No crumb leads on (e.g. up a shaft we have not flown yet): the reached cell nearest the goal.
+        # Without this the crumb we are at won and the path was zero long: hover in place, replanning each tick.
+        idx = np.argwhere(np.isfinite(win.g))
+        if len(idx):
+            ctr = win.centres(idx)
+            dg = np.linalg.norm(ctr - goal, axis=1)
+            j = int(np.argmin(dg + ROUTE_G_W * win.g[tuple(idx.T)]))
+            if dg[j] < np.linalg.norm(pos - goal) - 1.0 and np.linalg.norm(ctr[j] - pos) > 1.5:
+                return win.smooth(win.path_to(idx[j]))
+        if best is not None:
+            return None
+        near = self._nearest_crumb(pos)
+        if near is not None and np.linalg.norm(self.crumbs[near] - pos) < 3.0:
+            return np.array([pos, self.crumbs[near]])       # we are off the passable set: back onto our track
+        return None
+
+    def _drop_goal(self):
+        if self.goal_kind == "frontier" and self.goal_key in self.mem:
+            del self.mem[self.goal_key]
+        self.path, self.goal = None, None
+
+    def _global_home(self, pos):
+        """Shortest path home over the whole map, computed once when the survivor is found. Planning costs no
+        simulated time, so a big search is fine. Region: the box of our breadcrumbs (everywhere we flew) plus
+        GLOBAL_PAD_M. Passable voxels as in the window; cost keeps to the middle of the passage, vertical steps
+        cost VERT_W more. Returns the straightened path from pos to the first breadcrumb, or None."""
+        if not self.crumbs:
+            return None
+        C = np.array(self.crumbs)
+        cmin = VoxelMap.cell(np.minimum(C.min(0), pos) - GLOBAL_PAD_M)
+        size = VoxelMap.cell(np.maximum(C.max(0), pos) + GLOBAL_PAD_M) - cmin + 1
+        L = self.map.crop(cmin, size)
+        occ, free = L >= OCC_T, L <= FREE_T
+        clear = ndimage.distance_transform_edt(~occ).astype(np.float32)
+        pas = free & (clear >= CLEAR_V)
+        pas[[0, -1], :, :] = pas[:, [0, -1], :] = pas[:, :, [0, -1]] = False
+        idx = lambda p: VoxelMap.cell(p) - cmin
+        s, t = idx(pos), idx(C[0])
+        for c in (s, t):                       # start and goal may sit too close to rock: allow them
+            for d in np.vstack([[0, 0, 0], NB6]):
+                j = c + d
+                if np.all(j > 0) and np.all(j < size - 1) and not occ[tuple(j)]:
+                    pas[tuple(j)] = True
+        flat = np.flatnonzero(pas.reshape(-1))
+        node = np.full(pas.size, -1, np.int64)
+        node[flat] = np.arange(len(flat))
+        track = np.ones(tuple(size), bool)
+        ci = VoxelMap.cell(C) - cmin
+        track[tuple(ci.T)] = False
+        dtrack = ndimage.distance_transform_edt(track).reshape(-1)[flat] * RES
+        cost = ((1.0 + GLOBAL_CENTRE_W / np.maximum(clear.reshape(-1)[flat], 1.0))
+                * (1.0 + TRACK_W * np.maximum(0.0, dtrack - TRACK_FAR_M))) * RES
+        strides = np.array([size[1] * size[2], size[2], 1])
+        rows, cols, w = [], [], []
+        for d, vw in ((np.array([1, 0, 0]), 1.0), (np.array([0, 1, 0]), 1.0), (np.array([0, 0, 1]), VERT_W)):
+            nb = node[flat + int(d @ strides)]
+            ok = nb >= 0
+            rows.append(np.arange(len(flat))[ok]); cols.append(nb[ok])
+            w.append(0.5 * (cost[ok] + cost[nb[ok]]) * vw)
+        G = coo_matrix((np.concatenate(w), (np.concatenate(rows), np.concatenate(cols))),
+                       shape=(len(flat), len(flat))).tocsr()
+        ns = node[int(np.ravel_multi_index(tuple(s), size))]
+        if ns < 0:
+            return None
+        dist, pred = cs_dijkstra(G, directed=False, indices=int(ns), return_predecessors=True)
+        # goal: the first breadcrumb, else the earliest breadcrumb the search reached
+        goal = -1
+        for c in C:
+            j = idx(c)
+            if np.all(j >= 0) and np.all(j < size):
+                n = node[int(np.ravel_multi_index(tuple(j), size))]
+                if n >= 0 and np.isfinite(dist[n]):
+                    goal = n
+                    break
+        if goal < 0:
+            return None
+        chain = []
+        while goal >= 0:
+            chain.append(goal)
+            goal = pred[goal]
+        cells = np.array(np.unravel_index(flat[np.array(chain[::-1])], size)).T
+        raw = VoxelMap.centre(cells + cmin)
+        rc = clear[tuple(cells.T)]
+        def ok(i, j):                          # straight leg i -> j keeps the clearance the raw path keeps
+            need = min(SMOOTH_CLEAR_V, float(rc[i:j + 1].min()))
+            n = int(np.linalg.norm(raw[j] - raw[i]) / (RES * 0.5)) + 2
+            q = VoxelMap.cell(raw[i] + (raw[j] - raw[i]) * np.linspace(0, 1, n)[:, None]) - cmin
+            if np.any(q < 0) or np.any(q >= size):
+                return False
+            q = tuple(q.T)
+            return bool(np.all(pas[q] & (clear[q] >= need)))
+        out, i = [pos.copy(), raw[0]], 0
+        while i < len(raw) - 1:
+            j, best, miss = i + 1, i + 1, 0
+            while j < len(raw) and miss < SMOOTH_LOOK:
+                if ok(i, j):
+                    best, miss = j, 0
+                else:
+                    miss += 1
+                j += 1
+            out.append(raw[best])
+            i = best
+        return np.array(out)
+
+    def _follow_home(self, pos, win=None):
+        """Path = the rest of the whole-map return path from our segment on it (searched a little ahead of the
+        last one, so a path passing near itself cannot make us jump), re-anchored: the window's map path from
+        where we are to the farthest point of it within ANCHOR_M that the window reaches, then the rest. Flying
+        the fixed path alone, a run that sagged below a steep leg into a low passage stalled there (v10). False
+        if we are off it by > 6 m."""
+        P = self.hpath
+        k0, k1 = self.hprog, min(len(P) - 1, self.hprog + 30)
+        if k1 <= k0:
+            self.path, self.goal, self.goal_kind = P[-1:], P[-1], "home*"
+            return True
+        a, b = P[k0:k1], P[k0 + 1:k1 + 1]
+        ab = b - a
+        u = np.clip(((pos - a) * ab).sum(1) / np.maximum((ab * ab).sum(1), 1e-9), 0, 1)
+        d = np.linalg.norm(a + ab * u[:, None] - pos, axis=1)
+        j = int(np.argmin(d))
+        if d[j] > 6.0:
+            return False
+        self.hprog = k0 + j
+        self.path, self.goal, self.goal_kind = P[self.hprog:], P[-1], "home*"
+        if win is not None and win.g is not None:
+            acc, m_best, j_best = np.linalg.norm(P[self.hprog + 1] - pos) if self.hprog + 1 < len(P) else 0.0, None, None
+            for m in range(self.hprog + 1, len(P)):
+                if m > self.hprog + 1:
+                    acc += np.linalg.norm(P[m] - P[m - 1])
+                if acc > ANCHOR_M:
+                    break
+                if win.inner(P[m], 2):
+                    jj = win.reached(P[m])
+                    if jj is not None:
+                        m_best, j_best = m, jj
+            if m_best is not None:
+                head = win.smooth(win.path_to(j_best))
+                self.path = np.vstack([head, P[m_best + 1:]]) if m_best + 1 < len(P) else head
+        return True
+
+    def _plan_home(self, win, pos):
+        """Home along our own track, as far as the map lets us cut it short.
+
+        Goal: of the breadcrumbs the window's search reaches, the one with the least track distance left to the
+        first crumb (map cost to it weighs ROUTE_G_W), and only crumbs that leave at least HOME_GAIN_M less than
+        the one we are at. Track distance only ever falls, so the choice cannot swing back and forth, and where
+        the outbound flight wandered (up and down a tall chamber) a lower crumb further on wins. The path is the
+        straightened map path to it plus the track's next crumbs. If the window reaches no crumb that gains (a
+        squeeze the map calls too tight), we fly the crumbs themselves: places we flew through."""
+        self.goal, self.goal_kind = (self.crumbs[0] if self.crumbs else self.base), "home"
+        here = self._nearest_crumb(pos)
+        if here is None:
+            self.path = np.array([pos, self.base])
+            return
+        gd, par = self._graph(0)
+        self.home_gd = gd
+        def chain_from(c):
+            out = []
+            while c >= 0:
+                out.append(c)
+                c = par[c]
+            return out
+        if self.back_skip >= BACK_RETRACE and self.retrace_to is None:
+            self.retrace_to = gd[here] - RETRACE_M
+        if self.retrace_to is not None:
+            if gd[here] > self.retrace_to:      # v38: retrace our own track (crumbs we flew through)
+                self.goal_kind = "crumbs"
+                ch = chain_from(here)               # still stuck on the crumbs: one more skipped each time
+                k = min(1 + max(0, self.back_skip - BACK_RETRACE) // 2, len(ch) - 1)
+                self.path = np.vstack([pos] + [self.crumbs[c] for c in ch[k:k + HOME_TAIL + 1]])
+                return
+            self.retrace_to = None
+        best, best_s, bc = None, np.inf, None
+        for c, p in enumerate(self.crumbs):
+            if gd[c] > gd[here] - HOME_GAIN_M:
+                continue
+            j = win.reached(p)
+            if j is None:
+                continue
+            sc = gd[c] + ROUTE_G_W * win.g[tuple(j)]
+            if sc < best_s:
+                best, best_s, bc = j, sc, c
+        if best is not None:
+            tail = [self.crumbs[c] for c in chain_from(bc)[1:1 + HOME_TAIL]]
+            head = win.smooth(win.path_to(best))
+            self.path = np.vstack([head] + ([np.array(tail)] if tail else []))
+            return
+        chain = chain_from(here)
+        chain = chain[min(self.back_skip, len(chain) - 1):]
+        self.path = np.vstack([pos] + [self.crumbs[c] for c in chain[:HOME_TAIL + 1]])
+
+    # ------------------------------------------------------------------ control
+    def _carrot(self, pos):
+        """The point CARROT_M along the path from where we are on it (projection onto the nearest segment)."""
+        if self.path is None or len(self.path) == 0:
+            return None
+        P = np.asarray(self.path, float)
+        if len(P) == 1:
+            return P[0]
+        a, b = P[:-1], P[1:]
+        ab = b - a
+        L2 = np.maximum((ab * ab).sum(1), 1e-9)
+        u = np.clip(((pos - a) * ab).sum(1) / L2, 0.0, 1.0)
+        proj = a + ab * u[:, None]
+        j = int(np.argmin(np.linalg.norm(proj - pos, axis=1)))
+        self.corner, acc = None, np.linalg.norm(P[j + 1] - proj[j])
+        for k in range(j + 1, len(P) - 1):           # next bend ahead: (distance to it, turn angle)
+            s1, s2 = P[k] - P[k - 1], P[k + 1] - P[k]
+            c = s1 @ s2 / max(np.linalg.norm(s1) * np.linalg.norm(s2), 1e-9)
+            ang = float(np.arccos(np.clip(c, -1, 1)))
+            if np.degrees(ang) > BEND_DEG:
+                self.corner = (acc, ang)
+                break
+            acc += np.linalg.norm(s2)
+        def walk(left):
+            p = proj[j]
+            for k in range(j, len(P) - 1):
+                L = np.linalg.norm(P[k + 1] - p)
+                if L >= left:
+                    return p + (P[k + 1] - p) * (left / max(L, 1e-9)), 0.0
+                left -= L
+                p = P[k + 1]
+            return P[-1], left
+        full = CARROT_BACK_M if self.phase == "back" else CARROT_M
+        # Around a bend the straight line to a far carrot cuts the inside corner, through rock: the braking
+        # then stopped us dead. Pull the carrot in until the line to it stays in passable space.
+        for left in (full, full / 2, full / 4):
+            c, rest = walk(left)
+            if self.win is None or self._chord_free(pos, c):
+                break
+        # A frontier is a place to fly through, not to stop at: past the path's end, carry on along its last
+        # leg (the live LiDAR braking still stops us for rock there).
+        if rest > 0 and self.phase == "explore" and self.goal_kind == "frontier" and len(P) >= 2:
+            d = P[-1] - P[-2]
+            n = np.linalg.norm(d)
+            if n > 1e-6:
+                c = P[-1] + d / n * min(rest, EXTEND_M)
+        return c
+
+    def _chord_free(self, a, b):
+        n = int(np.linalg.norm(b - a) / (RES * 0.5)) + 1
+        for t in np.linspace(0, 1, n + 1)[1:]:
+            q = a + (b - a) * t
+            if np.linalg.norm(q - a) < 0.6:          # we may sit close to rock ourselves
+                continue
+            i = self.win.index(q)
+            if i is None:
+                return True                          # past the window: cannot tell
+            if not self.win.pas[tuple(i)]:
+                return False
+        return True
+
+    def _limit(self, obs, v):
+        """Hitbox zones around the drone, from the live LiDAR.
+
+        ahead   rock in the tube we are about to sweep: brake so we can stop BRAKE_MARGIN short of it
+        yellow  rock within YELLOW_M: only the speed *toward* it is limited (sliding past stays fast; a crash
+                is a hit faster than 2 m/s into the rock, so the closing speed is what matters)
+        red     rock within RED_M: pushed off
+        Returns within BLIP_M count only when at least BLIP_N of them agree: single ones are noise.
+        """
+        if obs.lidar is None or len(obs.lidar) == 0:
+            return v, np.inf, np.inf
+        rel = body_to_odom(obs, obs.lidar) - obs.pos
+        d = np.linalg.norm(rel, axis=1)
+        dusty = obs.range_down is not None and np.isfinite(obs.range_down) and obs.range_down < 1.0
+        keep = d > (DUST_M if dusty else 0.3)
+        if self.phase == "home":                 # outside, over open ground: the ground below is not in the way
+            keep &= rel[:, 2] > -0.6
+        if np.count_nonzero(keep & (d < BLIP_M)) < BLIP_N:
+            keep &= d >= BLIP_M
+        n_close = int(np.count_nonzero(keep & (d < PERSIST_PREV_M)))
+        n_band = int(np.count_nonzero(keep & (d >= PERSIST_M) & (d < PERSIST_PREV_M)))
+        self.close_ok = n_close >= BLIP_N and (self.close_ok or self.prev_band >= BLIP_N)
+        self.prev_band = n_band
+        if not self.close_ok:                    # a cluster right on us that did not come in through the band: not rock
+            keep &= d >= PERSIST_M
+        rel, d = rel[keep], d[keep]
+        if len(d) == 0:
+            return v, np.inf, np.inf
+        near = float(d.min())
+        # ahead: braking distance
+        sp = np.linalg.norm(v)
+        fwd = np.inf
+        if sp > 1e-6:
+            u = v / sp
+            along = rel @ u
+            lat = np.linalg.norm(rel - along[:, None] * u, axis=1)
+            hit = (along > 0) & (lat < TUBE_R)
+            if np.any(hit):
+                fwd = float(along[hit].min())
+            vlim = max(0.3, min(VMAX, np.sqrt(2 * BRAKE_A * max(0.0, fwd - BRAKE_MARGIN))))
+            if sp > vlim:
+                v = v * (vlim / sp)
+        # yellow: cap the closing speed toward each near return, nearest first. Rock ahead that the line we
+        # fly along passes more than PASS_M away is rock we fly past, not into: left out.
+        sp = np.linalg.norm(v)
+        if sp > 1e-6:
+            uv = v / sp
+            al = rel @ uv
+            passing = (al > 0) & (np.linalg.norm(rel - al[:, None] * uv, axis=1) > PASS_M)
+        else:
+            passing = np.zeros(len(d), bool)
+        cand = np.flatnonzero((d < YELLOW_M) & ~passing)
+        cand = cand[np.argsort(d[cand])][:YELLOW_K]
+        if len(cand):
+            U = rel[cand] / d[cand, None]
+            allow = CLOSE_K * np.maximum(0.0, d[cand] - RED_M)
+            for _ in range(3):                 # fix the worst offender, then look again
+                ex = U @ v - allow
+                k = int(np.argmax(ex))
+                if ex[k] <= 1e-3:
+                    break
+                v = v - ex[k] * U[k]
+        # red: push off
+        close = d < RED_M
+        if np.any(close):
+            w = (RED_M - d[close]) / RED_M
+            push = -(rel[close] / d[close, None] * w[:, None]).sum(0)
+            n = np.linalg.norm(push)
+            if n > 1e-6:
+                v = v + push / n * PUSH_V * float(w.max())
+        return v, fwd, near
+
+    def _corner_limit(self, v):
+        """Brake before the next bend of the path so we take it at a speed it allows; full speed on straights."""
+        if self.corner is None:
+            return v
+        dist, ang = self.corner
+        v_c = VMAX * float(np.clip(1.0 - (np.degrees(ang) - BEND_DEG) / 90.0, 0.35, 1.0))
+        lim = np.sqrt(v_c ** 2 + 2 * BRAKE_A * dist)
+        sp = np.linalg.norm(v)
+        return v * (lim / sp) if sp > lim else v
+
+    # ------------------------------------------------------------------ main loop
+    def step(self, obs):
+        if obs.landed:
+            return Command()
+        dt = 0.1 if self.last_t is None else max(1e-3, obs.t - self.last_t)
+        self.last_t = obs.t
+        self._zfix(obs, dt)
+        self.P = obs.pos + np.array([0.0, 0.0, self.zc])
+        self._sense(obs)
+        pos = self.P
+        if self.prev_xy is not None:
+            self.vxy = 0.7 * self.vxy + 0.3 * float(np.linalg.norm(pos[:2] - self.prev_xy)) / dt
+        self.prev_xy = pos[:2].copy()
+        if self.phase == "explore":
+            dk = tuple(np.floor(pos / DWELL_CELL).astype(int))
+            self.dwell[dk] = self.dwell.get(dk, 0.0) + dt
+
+        if self.phase == "enter":
+            goal = self.entry[self.entry_i]
+            if np.linalg.norm(goal - pos) < 2.0:
+                self.entry_i += 1
+                if self.entry_i >= len(self.entry):
+                    self.phase = "explore"
+                    self.next_plan = 0.0
+            self.goal, self.goal_kind, self.path = goal, "entrance", np.array([pos, goal])
+
+        if self.phase == "explore" and self.survivor is not None \
+                and np.linalg.norm(self.survivor - pos) < RESCUED_M:
+            self.phase = "back"
+            self.next_plan = 0.0
+
+        if self.phase == "back" and self.box is None and np.linalg.norm((self.base - pos)[:2]) < HOME_R                 and abs(self.base[2] - pos[2]) < 3.0 and self.vxy < LAND_V:
+            return Command(land=True)        # a map with no outdoor staging area has no GPS: land on odometry
+        if self.phase == "back":
+            steady = self.gps_since is not None and obs.t - self.gps_since >= GPS_HOLD
+            if steady:
+                self.phase = "home"
+                self.best_d, self.best_t = np.inf, obs.t
+
+        if self.phase in ("explore", "back") and self.goal is not None:
+            if self.phase == "back":             # progress = track distance left to the first crumb
+                if self.home_gd is None:
+                    self.home_gd = self._graph(0)[0]
+                dg = self.home_gd[self._nearest_crumb(pos)]
+            else:
+                dg = np.linalg.norm(np.asarray(self.goal) - pos)
+            if dg < self.best_d - STUCK_M:
+                self.best_d, self.best_t = dg, obs.t
+                if self.phase == "back":
+                    self.back_skip = 0
+            elif obs.t - self.best_t > STUCK_S:
+                if self.phase == "explore":
+                    self._drop_goal()
+                    self.best_d = np.inf
+                else:
+                    # keep best_d: resetting it made the next tick count as progress and zero back_skip at once,
+                    # so a return stuck under a ledge never skipped on (v23 seed 2: 365 s at 27 m from home)
+                    self.back_skip += 2
+                    self.hpath = None            # whole-map path did not work out: the breadcrumbs
+                self.best_t = obs.t
+                self.next_plan = 0.0
+
+        if self.phase in ("explore", "back"):
+            soon = self.phase == "explore" and self.goal_kind == "frontier" and self.path is not None                 and np.linalg.norm(self.path[-1] - pos) < REPLAN_NEAR_M and obs.t - self.plan_t > 0.5
+            if obs.t >= self.next_plan or self.path is None or self._at_end(pos) or soon:
+                self.plan_t = obs.t
+                w0 = time.perf_counter()
+                self._plan(obs, pos)
+                self.plan_ms = (time.perf_counter() - w0) * 1000
+                self.next_plan = obs.t + REPLAN_S
+                self.pid.reset()
+                if self.goal is not None and np.any(np.asarray(self.goal) != self.last_goal):
+                    self.best_d, self.best_t = np.inf, obs.t       # a new goal: new patience
+                    self.last_goal = np.asarray(self.goal).copy()
+
+        if self.phase == "home":
+            gp = self.P + (self.gps_off if self.gps_off is not None else 0.0)
+            dxy = np.linalg.norm((self.base - gp)[:2])
+            if dxy < self.best_d - 0.3:
+                self.best_d, self.best_t = dxy, obs.t
+            alt = obs.range_down if obs.range_down is not None and np.isfinite(obs.range_down) else None
+            low = alt is None or alt < LAND_ALT + 0.3
+            if (dxy < HOME_R and self.vxy < LAND_V and low) or (obs.t - self.best_t > HOME_STUCK and dxy < HOME_GIVE_UP_M)                     or obs.t - self.best_t > 3 * HOME_STUCK:
+                return Command(land=True)
+            want = LAND_ALT if dxy < LAND_NEAR_M else HOME_ALT
+            gz = gp[2] + (want - alt) if alt is not None else self.base[2]
+            carrot = np.array([self.base[0], self.base[1], gz]) - (self.gps_off if self.gps_off is not None else 0)
+            self.goal, self.goal_kind, self.path = carrot, "land", np.array([pos, carrot])
+        else:
+            carrot = self._carrot(pos)
+
+        if carrot is None:
+            v = np.zeros(3)
+        else:
+            v = np.clip(self.pid.update(carrot - pos, dt), -self.vmax, self.vmax)
+        if self.phase in ("explore", "back"):
+            v = self._corner_limit(v)
+        v, fwd, near = self._limit(obs, v)
+        v = np.clip(v, -self.vmax, self.vmax)
+        v[2] = np.clip(v[2], -VZ_MAX, VZ_MAX)
+        rd = obs.range_down if obs.range_down is not None and np.isfinite(obs.range_down) else np.inf
+        # stuck on the way home: look only 0.75 m up (the suction reach is 0.8 m). A ceiling mapped 0.6 m too low
+        # after a height fix pushed v23 seed 2 down off the ledge it had flown over outbound, again and again
+        look = (0.5, 0.75) if self.phase == "back" and self.back_skip >= BACK_LOOK_SKIP else (0.5, 0.75, 1.0, 1.25)
+        rock_above = self.phase != "home" and any(self.map.value(pos + [0, 0, h]) >= OCC_T for h in look)
+        vz_now = 0.0 if self.prev_z is None else (pos[2] - self.prev_z) / dt
+        self.pin_s = self.pin_s + dt if self.prev_vzc < -0.25 and vz_now > -0.1 else 0.0
+        if self.pin_s >= PIN_S:
+            self.unpin_t = obs.t + PIN_HOLD_S
+        if self.phase != "home" and vz_now > SUCK_VZ and vz_now > v[2] + 0.4:
+            v[2] = -VZ_MAX                   # rising faster than asked: the ceiling is sucking us up, get out
+        elif self.phase != "home" and obs.t < self.unpin_t and rd > FLOOR_UP_M + 0.4:
+            v[2] = -VZ_MAX                   # asked down and not going down: stuck to the ceiling (guide), get off
+        elif rock_above and rd > FLOOR_UP_M + 0.4:
+            v[2] = min(v[2], -CEIL_DOWN)     # rock just above: the rotor wash would suck us up into it
+        elif rd < FLOOR_UP_M:
+            # floor right below: up a little (near the floor rotor dust lands in the map as 'rock above'; pushing
+            # down from it once pinned a run to the floor for 1100 s) -- but not with rock mapped within 1.75 m
+            # above: in a low crevice that climb took a run into the ceiling's suction and broke the frame
+            if not any(self.map.value(pos + [0, 0, h]) >= OCC_T for h in (0.5, 0.75, 1.0, 1.25, 1.5, 1.75)):
+                v[2] = max(v[2], 0.3)
+            else:
+                v[2] = 0.0
+        if self.phase in ("explore", "back") and rd < OPEN_ALT and v[2] < 0.3 and not rock_above \
+                and not any(self.map.value(pos + [0, 0, h]) >= OCC_T for h in np.arange(1.0, OPEN_H + 0.1, 0.5)):
+            v[2] = max(v[2], 0.3 if rd < OPEN_ALT - 0.4 else 0.0)   # open above: stay up (v35)
+        if v[2] > VZ_BLIND and self.phase != "home":
+            above = [self.map.value(pos + [0, 0, h]) for h in (0.75, 1.25)]
+            if any(a > FREE_T for a in above):
+                if v[2] >= 2 * VZ_BLIND and np.hypot(v[0], v[1]) < LEAN_V:
+                    v[:2] += LEAN_V * self._lean_dir(pos)
+                v[2] = VZ_BLIND
+            else:
+                self.lean = None
+
+        yaw_rate = 0.0
+        to_t = self.target - pos
+        if self.phase == "explore" and self.survivor is None and not self.target_done                 and np.linalg.norm(to_t) < 8.0:
+            if np.linalg.norm(to_t) < 3.0:       # here and still nothing: give it LOOK_S, then search on
+                self.look_t = obs.t if self.look_t is None else self.look_t
+                if obs.t - self.look_t > LOOK_S:
+                    self.target_done = True
+                    self.next_plan = 0.0
+            if np.hypot(*to_t[:2]) > 0.3:        # keep the target in the detector's view
+                turn = (np.arctan2(to_t[1], to_t[0]) - obs.yaw + np.pi) % (2 * np.pi) - np.pi
+                yaw_rate = float(np.clip(1.5 * turn, -YAW_RATE_MAX, YAW_RATE_MAX))
+            else:
+                yaw_rate = YAW_RATE_MAX
+        elif self.phase == "explore" and self.survivor is None and self._searching()                 and np.linalg.norm(to_t) < self._search_r():
+            yaw_rate = SEARCH_SPIN               # inside the search ball: turn the detector all the way round
+        elif carrot is not None and np.hypot(*(carrot - pos)[:2]) > 0.5:
+            want = np.arctan2(carrot[1] - pos[1], carrot[0] - pos[0])
+            turn = (want - obs.yaw + np.pi) % (2 * np.pi) - np.pi
+            yaw_rate = float(np.clip(1.5 * turn, -YAW_RATE_MAX, YAW_RATE_MAX))
+
+        g = self.goal if self.goal is not None else [np.nan] * 3
+        self.log.writerow([round(obs.t, 1), self.phase, *np.round(pos, 2), *np.round(g, 2), self.goal_kind,
+                           *np.round(v, 2), round(min(fwd, 99), 2), round(min(near, 99), 2), len(self.mem),
+                           round(self.plan_ms), *(np.round(carrot, 2) if carrot is not None else [np.nan] * 3),
+                           round(min(rd, 99), 2), round(vz_now, 2)])
+        self.prev_z = pos[2]
+        self.prev_vzc = float(v[2])
+        return Command(vel=v, yaw_rate=yaw_rate)
+
+    def _at_end(self, pos):
+        return self.path is not None and np.linalg.norm(self.path[-1] - pos) < 1.0
+
+    # ------------------------------------------------------------------ viewer
+    def debug(self):
+        out = {"mode": f"{self.phase} {self.goal_kind} mem {len(self.mem)} plan {self.plan_ms:.0f} ms"}
+        if self.path is not None:
+            out["path"] = np.asarray(self.path).tolist()
+        if self.goal is not None:
+            out["goal"] = np.asarray(self.goal).tolist()
+        if len(self.dbg_pts):
+            out["points"] = np.asarray(self.dbg_pts).tolist()
+        return out
+
+
+Agent = Team1Agent

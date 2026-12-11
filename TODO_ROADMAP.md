@@ -117,7 +117,7 @@ python -m cavesim.run --agent agents.manual --map rescue_easy --drones 1 --lidar
 
 ### 2-1. 기록을 경유점으로 바꾸기
 ```
-python -m agents.waypoints runs\manual_(STEP1에서 성공한 파일).jsonl
+python -m agents.waypoints runs\manual_20261130_042319.jsonl
 ```
 → `runs\route.json` 생성 (2 m마다 점 하나, `--step 3`으로 간격 변경 가능)
 
