@@ -5,7 +5,8 @@
 Everything comes from what the drone senses during this flight (no recorded route).
 
 Localisation  odometry; GPS outside the cave for the landing. On the way home the odometry's vertical drift is
-              corrected from the floor height recorded under each breadcrumb.
+              corrected from the floor height recorded under each breadcrumb, and its horizontal drift by matching
+              each replan's sweep to the map, which is frozen once we turn home (scan matching).
 Mapping       3D log-odds voxel grid: a return adds L_HIT to its voxel, every voxel a beam crosses loses L_MISS.
 Planning      every REPLAN_S a Dijkstra over passable voxels in a window round the drone. Frontiers are remembered;
               the goal is the one with the least (cost to get there + distance to the survivor). Beyond the window
@@ -107,6 +108,13 @@ VZ_BLIND = 0.3            # m/s up while the space above is not mapped free (the
 
 # ---- home
 GPS_HOLD = 1.0
+MATCH_RANGE_M = 15.0      # scan matching on the way home: returns used (nearer than this) ...
+MATCH_MIN_PTS = 200       # ... at least this many
+MATCH_SPAN_M, MATCH_STEP_M = 1.5, 0.25   # shifts tried each replan
+MATCH_CAP_V = 4.0         # clearance (voxels) counted at most per return
+MATCH_REG = 0.02          # voxels per m of shift: ties go to the smaller one
+MATCH_GAIN_V = 0.05       # apply only if this much better than no shift (voxels)
+MATCH_K, MATCH_MAX_M = 0.5, 0.5   # apply this share of the shift found, at most this many m per replan
 HOME_GAIN_M = 2.0         # a crumb is a goal home only if it leaves this much less track to go than ours
 BACK_LOOK_SKIP = 2        # back_skip at which the ceiling push looks only 0.75 m up (stuck at least STUCK_S)
 HOME_TAIL = 5             # track crumbs appended after it
@@ -119,6 +127,8 @@ ZFIX_MAX = 4.0
 ZFIX_FLAT = 0.3           # fix only over flat floor (floor under us over ZFIX_HOLD_S and the crumbs used within
 ZFIX_HOLD_S = 1.0         # ZFIX_FLAT): on a slope 1.5 m off reads the floor 0.5 m off
 LAND_ALT, LAND_NEAR_M = 0.8, 4.0   # near the base come down to LAND_ALT first: from HOME_ALT the touchdown was too hard
+LAND_R = 0.7              # m: land this close to the base by our GPS estimate (the GPS is off by ~1 m, up to 2.5;
+                          # the rule is 3 m: from 1.5 m a 2 m GPS error landed us outside)
 LAND_V = 0.3              # m/s: land only this slow (a fast landing slides out of the base circle)
 HOME_STUCK, HOME_GIVE_UP_M = 20.0, 2.5   # no progress this long and within this of the base: land there
 GLOBAL_PAD_M = 4.0        # whole-map return plan: crop the map to the breadcrumbs' box plus this
@@ -361,6 +371,7 @@ class Team1Agent(Agent):
         self.prev_z = None
         self.prev_vzc, self.pin_s, self.unpin_t = 0.0, 0.0, -1.0   # last vz asked; s asked down without going; escape until
         self.zc = 0.0                       # height fix added to the odometry z (see ZFIX_*)
+        self.dxy = np.zeros(2)              # horizontal fix added to the odometry on the way home (see MATCH_*)
         self.crumb_floor, self.crumb_t = [], []   # per breadcrumb: floor height below it, time laid
         self.P = None                       # corrected position this tick
         self.prev_band, self.close_ok = 0, False   # returns in the confirm band last tick; near returns confirmed
@@ -380,9 +391,51 @@ class Team1Agent(Agent):
                                "fwd_m", "near_m", "n_mem", "plan_ms", "cx", "cy", "cz", "rd", "vz_meas"])
 
     # ------------------------------------------------------------------ sensing
+    def _scan(self, obs):
+        """This sweep's returns in the map frame (dust near the floor left out), or None."""
+        if obs.lidar_ranges is None or len(obs.lidar_ranges) == 0:
+            return None
+        R = body_rotation(obs.roll, obs.pitch, obs.yaw)
+        origin = self.P + R @ np.asarray(obs.lidar_mount if obs.lidar_mount is not None else self.mount, float)
+        r = np.asarray(obs.lidar_ranges, float)
+        ok = np.isfinite(r) & (r < MATCH_RANGE_M)
+        if obs.range_down is not None and np.isfinite(obs.range_down) and obs.range_down < 1.0:
+            ok &= r > DUST_M
+        return origin + (np.asarray(obs.lidar_dirs) @ R.T)[ok] * r[ok, None]
+
+    def _match(self, obs, win):
+        """Shift (x, y) that lays this sweep best onto the frozen map's rock: least mean distance (the window's
+        clearance field, capped) over a grid of shifts; ties go to the smaller shift. The odometry drifts metres
+        by the way home; flying a map we drew metres off pinned us against walls the map put across the way."""
+        pts = self._scan(obs)
+        if pts is None or len(pts) < MATCH_MIN_PTS:
+            return
+        sh = np.arange(-MATCH_SPAN_M, MATCH_SPAN_M + 1e-6, MATCH_STEP_M)
+        best, best_c, c0 = None, np.inf, None
+        for dx in sh:
+            for dy in sh:
+                i = VoxelMap.cell(pts + [dx, dy, 0.0]) - win.cmin
+                inb = np.all((i >= 0) & (i < win.size), axis=1)
+                if inb.mean() < 0.8:
+                    continue
+                c = float(np.minimum(win.clear[tuple(i[inb].T)], MATCH_CAP_V).mean()) + MATCH_REG * np.hypot(dx, dy)
+                if abs(dx) < 1e-9 and abs(dy) < 1e-9:
+                    c0 = c
+                if c < best_c:
+                    best, best_c = np.array([dx, dy]), c
+        if best is None or c0 is None or c0 - best_c < MATCH_GAIN_V:
+            return
+        step = MATCH_K * best
+        n = np.linalg.norm(step)
+        if n > MATCH_MAX_M:
+            step *= MATCH_MAX_M / n
+        self.dxy = self.dxy + step
+
     def _map_update(self, obs):
         if obs.lidar_ranges is None or len(obs.lidar_ranges) == 0:
             return
+        if self.phase in ("back", "home"):
+            return                           # frozen on the way home: the scan is matched to it instead
         R = body_rotation(obs.roll, obs.pitch, obs.yaw)
         origin = self.P + R @ np.asarray(obs.lidar_mount if obs.lidar_mount is not None else self.mount, float)
         dirs = np.asarray(obs.lidar_dirs) @ R.T
@@ -508,6 +561,8 @@ class Team1Agent(Agent):
         win = Window(self.map, pos, self.box)
         win.dijkstra(pos)
         self.win = win
+        if self.phase == "back":
+            self._match(obs, win)
         occ = win.centres(np.argwhere(win.occ))
         self.dbg_pts = occ[:: len(occ) // 3000 + 1] if len(occ) > 3000 else occ
         aim = self.survivor + [0, 0, TARGET_Z] if self.survivor is not None else self.target + [0, 0, TARGET_Z]
@@ -576,6 +631,9 @@ class Team1Agent(Agent):
                     continue
                 if not np.isfinite(c) and not np.isnan(c) and k != self.goal_key:
                     continue                         # on the rim, not reached: wait till we see more of the way
+                if np.isnan(c) and k != self.goal_key and np.all(np.abs(p[:2] - pos[:2]) < WIN_XY - 1.0):
+                    continue                         # above or below the window only: the window searched this column,
+                    # a way up shows there; the track estimate (crumb right below + straight up) was far too cheap
                 if not np.isfinite(c):
                     # outside the window, or the goal we chase on the rim the search did not reach: the track's
                     # estimate (unscored there, the goal swapped away and back every replan)
@@ -1004,7 +1062,7 @@ class Team1Agent(Agent):
         dt = 0.1 if self.last_t is None else max(1e-3, obs.t - self.last_t)
         self.last_t = obs.t
         self._zfix(obs, dt)
-        self.P = obs.pos + np.array([0.0, 0.0, self.zc])
+        self.P = obs.pos + np.array([self.dxy[0], self.dxy[1], self.zc])
         self._sense(obs)
         pos = self.P
         if self.prev_xy is not None:
@@ -1077,7 +1135,7 @@ class Team1Agent(Agent):
                 self.best_d, self.best_t = dxy, obs.t
             alt = obs.range_down if obs.range_down is not None and np.isfinite(obs.range_down) else None
             low = alt is None or alt < LAND_ALT + 0.3
-            if (dxy < HOME_R and self.vxy < LAND_V and low) or (obs.t - self.best_t > HOME_STUCK and dxy < HOME_GIVE_UP_M)                     or obs.t - self.best_t > 3 * HOME_STUCK:
+            if (dxy < LAND_R and self.vxy < LAND_V and low) or (obs.t - self.best_t > HOME_STUCK and dxy < HOME_GIVE_UP_M)                     or obs.t - self.best_t > 3 * HOME_STUCK:
                 return Command(land=True)
             want = LAND_ALT if dxy < LAND_NEAR_M else HOME_ALT
             gz = gp[2] + (want - alt) if alt is not None else self.base[2]
