@@ -3,8 +3,10 @@ home/landing code bring it down. Reports where the drone really touched down (th
 read here, by the harness, to score the landing; the agent never sees it).
 
     python runs/slam/land_test.py <agent.py> <seed0> <n> [NAME=value ...]   (overrides module constants)
+
+Each seed runs in its own process (one process kept growing by ~40 MB a simulator).
 """
-import importlib.util, sys
+import importlib.util, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, ".")
 import numpy as np
@@ -30,6 +32,19 @@ class A(T.Agent):
                 return T.Command(vel=np.clip(0.8 * (out - g), -2.5, 2.5))
         return super().step(obs)
 
+if n > 1:                                   # one child process per seed, then the summary
+    res = []
+    for seed in range(seed0, seed0 + n):
+        out = subprocess.run([sys.executable, __file__, sys.argv[1], str(seed), "1", *sys.argv[4:]],
+                             capture_output=True, text=True).stdout
+        line = [l for l in out.splitlines() if l.startswith("seed ")][-1]
+        print(line, flush=True)
+        w = line.split()
+        res.append((seed, w[2], float(w[3]), float(w[-1]) if w[-1] != "None" else None))
+    dx = np.array([r[2] for r in res])
+    print(f"SUMMARY {' '.join(sys.argv[4:]) or 'default'}: n={len(res)} outside3m={int((dx > 3).sum())} "
+          f"max={dx.max():.2f} mean={dx.mean():.2f} long_landings={sum(1 for r in res if r[3] and r[3] > 4)}")
+    sys.exit()
 res = []
 for seed in range(seed0, seed0 + n):
     rng = np.random.default_rng(seed + 1000)
@@ -48,9 +63,7 @@ for seed in range(seed0, seed0 + n):
         d = sim.drones[0]
         dxy = float(np.linalg.norm((d.true_pos() - sim.base)[:2]))
         res.append((seed, d.status, dxy, (sim.t - t_land) if t_land else None))
-        print(f"seed {seed}: {d.status} {dxy:.2f} m from base, landing took {res[-1][3]}", flush=True)
+        took = None if res[-1][3] is None else round(res[-1][3], 1)
+        print(f"seed {seed}: {d.status} {dxy:.2f} m from base, landing took {took}", flush=True)
     finally:
         sim.close()
-dx = np.array([r[2] for r in res])
-print(f"SUMMARY {' '.join(sys.argv[4:]) or 'default'}: n={len(res)} outside3m={int((dx > 3).sum())} "
-      f"max={dx.max():.2f} mean={dx.mean():.2f} long_landings={sum(1 for r in res if r[3] and r[3] > 4)}")

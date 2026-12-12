@@ -13,6 +13,8 @@ Planning      every REPLAN_S a Dijkstra over passable voxels in a window round t
               the breadcrumb graph (where we have flown) gives the way. Home: one whole-map path, then breadcrumbs.
 Control       carrot on the path, P control, braking for rock seen by the live LiDAR, vertical rules for the
               LiDAR's blind cone above and the ceiling's suction.
+Search        near the survivor: first places far from our track, then places the detector (6 m, +-60 deg) has
+              not yet faced, from the positions and headings recorded on the way.
 
 Ideas from agents/planner.py (vDEMO), written anew here: log-odds with free-space carving, frontiers at the edge of
 the known free space, no planning through unknown space, braking for rock in a tube ahead, the height-weighted
@@ -73,6 +75,8 @@ LOOK_H = 2.0              # m: before a detection, stand off this far sideways f
                           # sees +-60 deg off the nose: straight below it sees nothing)
 LOOK_S = 10.0             # s within 3 m of the target with no detection: the target is off, search on
 SEARCH_MIN_M = 5.0        # search ball round the given target: at least this radius, or the stated error
+SEE_M, SEE_DEG = 5.0, 50.0   # a search place is looked at once the detector (6 m, +-60 deg) had it this near, this
+LOOK_DT = 0.3                # far off the nose (margin); our pose is noted every LOOK_DT s near the search ball
 SEARCH_LOOK_M = 4.0       # a place within this of where we have flown counts as looked at (detector 6 m, +-60 deg)
 SEARCH_LOW_M = 1.5        # search places at most this high over the floor (the detector sees +-60 deg off the nose)
 SEARCH_SPIN = 0.6         # rad/s yaw while inside the search ball: the detector looks all round as we go
@@ -355,6 +359,7 @@ class Team1Agent(Agent):
         self.crumbs, self.adj = [], []      # breadcrumb graph: positions, neighbour lists
         self.mem = {}                       # frontier memory: key -> {"p", "crumb", "fails"}
         self.dwell = {}                     # dwell cell -> s spent exploring there
+        self.looks, self.look_next = [], 0.0   # (x, y, z, yaw) near the search ball, every LOOK_DT s
         self.banned = set()                 # memory cells reached or given up: never remembered again
         self.chase = (None, np.inf, 0.0)    # (goal key, best distance to it, when it last got 0.5 m better)
         self.path, self.goal, self.goal_kind, self.goal_key = None, None, "", None
@@ -600,9 +605,13 @@ class Team1Agent(Agent):
             if best is None and self.survivor is None and self._searching():
                 R = self._search_r()
                 inball = (np.linalg.norm(ctr - self.target, axis=1) <= R) & (win.hfloor[tuple(idx.T)] <= SEARCH_LOW_M)
-                if np.any(inball) and self.crumbs:
-                    dseen = cKDTree(np.array(self.crumbs)).query(ctr[inball])[0]
-                    open_ = dseen > SEARCH_LOOK_M
+                if np.any(inball):
+                    # near our track = looked at (fast); when that runs out: only what the detector's cone saw
+                    # (we passed 2 m from the survivor facing away and searched on elsewhere)
+                    open_ = cKDTree(np.array(self.crumbs)).query(ctr[inball])[0] > SEARCH_LOOK_M \
+                        if self.crumbs else np.ones(int(inball.sum()), bool)
+                    if not np.any(open_):
+                        open_ = ~self._seen(ctr[inball])
                     if np.any(open_):
                         c2 = ctr[inball][open_]
                         sc2 = win.g[tuple(idx[inball][open_].T)] + np.linalg.norm(c2 - self.target, axis=1)
@@ -701,6 +710,21 @@ class Team1Agent(Agent):
         dxy = max(0.0, float(np.hypot(d[0], d[1])) - self.terr)
         dz = max(0.0, abs(float(d[2])) - self.terr)
         return float(np.hypot(dxy, DZ_W * dz))
+
+    def _seen(self, c):
+        """Which of the places c the detector has had in view (horizontal cone, no line-of-sight test)."""
+        out = np.zeros(len(c), bool)
+        if not self.looks:
+            return out
+        S = np.array(self.looks)
+        fwd = np.c_[np.cos(S[:, 3]), np.sin(S[:, 3])]
+        cos_lim = np.cos(np.radians(SEE_DEG))
+        for k in range(0, len(c), 2000):
+            d = c[k:k + 2000, None, :] - S[None, :, :3]
+            dist = np.linalg.norm(d, axis=2)
+            h = d[:, :, :2] / (np.linalg.norm(d[:, :, :2], axis=2, keepdims=True) + 1e-9)
+            out[k:k + 2000] = np.any((dist < SEE_M) & ((h * fwd[None]).sum(2) > cos_lim), axis=1)
+        return out
 
     def _search_r(self):
         return max(SEARCH_MIN_M, self.terr)
@@ -1071,6 +1095,10 @@ class Team1Agent(Agent):
         if self.phase == "explore":
             dk = tuple(np.floor(pos / DWELL_CELL).astype(int))
             self.dwell[dk] = self.dwell.get(dk, 0.0) + dt
+            if self._searching() and obs.t >= self.look_next \
+                    and np.linalg.norm(pos - self.target) < self._search_r() + SEE_M:
+                self.looks.append((*pos, obs.yaw))
+                self.look_next = obs.t + LOOK_DT
 
         if self.phase == "enter":
             goal = self.entry[self.entry_i]
