@@ -1,0 +1,22 @@
+ver  map                seed  ok   lap s rescue s  hits  worst  note
+v52  rescue_easy           0   Y   317.2    180.3     1   0.87  
+v52  rescue_easy/e20       0   Y   407.7    271.5     1   0.64  
+v52  rescue_easy/e20       1   N       -        -     0    0.0  out of course
+v52  rescue_easy/e20       2   Y   307.7    172.5     1   0.61  
+v52  rescue_easy/e20       3   Y   336.3    201.3     1   0.56  
+v52  rescue_easy/e20       4   Y   586.7    451.2     1   0.31  
+v52  rescue_easy/e20       5   Y   327.1    189.1     0    0.0  
+v52  rescue_easy/e20       6   Y   355.3    208.9     1   0.52  
+v52  rescue_easy/e20       7   Y   311.4    173.0     1   0.56  
+v52  rescue_easy/e20       8   Y   343.0    207.4     7    1.2  
+v52  rescue_easy/e20       9   Y   331.5    189.4     2   0.67  
+v52  rescue_easy/e20    7463   Y   337.3    191.1     0    0.0  
+v52  rescue_easy/e20    3464   Y   317.4    181.7     0    0.0  
+v52  rescue_easy/e20   65736   Y   319.6    182.1     1   0.69  
+v52  rescue_easy/e20   53133   Y   336.1    197.2     1   0.34  
+v52  rescue_easy/e20   90243   Y   405.4    246.7     0    0.0  
+v52  rescue_easy/e20   31410   Y   324.4    179.7     1   0.62  
+v52  rescue_easy/e20   46638   Y   303.3    170.2     1   0.44  
+v52  rescue_easy/e20   92666   N       -        -     2   0.73  
+v52  rescue_easy/e20    5999   Y   326.8    184.3     0    0.0  
+v52  rescue_easy/e20   46284   Y   390.4    246.0     1   0.86  

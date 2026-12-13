@@ -104,8 +104,9 @@ VZ_MAX = 1.2              # m/s up or down
 FLOOR_UP_M = 0.6          # m: closer to the floor than this, climb at 0.3 m/s (and no ceiling push below 1 m)
 SUCK_VZ = 0.6             # m/s: climbing faster than this while asking for less = ceiling suction
 PIN_S, PIN_HOLD_S = 0.8, 1.0   # asked down this long without going down = stuck to the ceiling: VZ_MAX down
-OPEN_ALT, OPEN_H = 2.2, 20.0   # no rock mapped within OPEN_H above: stay OPEN_ALT over the floor (course rule:
+OPEN_ALT, OPEN_H = 3.5, 20.0   # no rock mapped within OPEN_H above: stay OPEN_ALT over the floor (course rule:
                           # rock within 30 m above, else out of course)
+OPEN_VZ = 0.6             # m/s up to OPEN_ALT
 CEIL_DOWN = 0.4           # m/s down when the map has rock within 1.25 m above (ceiling effect reaches 0.8 m)
 LEAN_V, LEAN_CLEAR_M = 0.6, 2.0   # a blind climb drifts sideways to open space: the LiDAR then maps the way up
 VZ_BLIND = 0.3            # m/s up while the space above is not mapped free (the LiDAR cannot see up there)
@@ -1205,7 +1206,7 @@ class Team1Agent(Agent):
                 v[2] = 0.0
         if self.phase in ("explore", "back") and rd < OPEN_ALT and v[2] < 0.3 and not rock_above \
                 and not any(self.map.value(pos + [0, 0, h]) >= OCC_T for h in np.arange(1.0, OPEN_H + 0.1, 0.5)):
-            v[2] = max(v[2], 0.3 if rd < OPEN_ALT - 0.4 else 0.0)   # open above: stay up
+            v[2] = max(v[2], OPEN_VZ if rd < OPEN_ALT - 0.4 else 0.0)   # open above: stay up
         if v[2] > VZ_BLIND and self.phase != "home":
             above = [self.map.value(pos + [0, 0, h]) for h in (0.75, 1.25)]
             if any(a > FREE_T for a in above):
