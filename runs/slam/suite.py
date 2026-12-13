@@ -46,7 +46,11 @@ while jobs or running:
         if t != tag0:
             env["SLAM_AGENT"] = str(OUT / "snapshots" / f"team1_{t}.py")
         err = open(OUT / f"{name(t, m, s, e)}.err", "w")
-        running.append(subprocess.Popen([sys.executable, str(OUT / "run_slam.py"), s, "0", name(t, m, s, e)],
+        run = "run_slam.py"
+        if os.environ.get("SUITE_TRUTH"):     # also log the true state of the last part (diagnosis): <name>.truth
+            run = "run_truth.py"
+            env.update(TRUTH_OUT=str(OUT / f"{name(t, m, s, e)}.truth"), TRUTH_WIN="270,900", PYTHONPATH=str(ROOT))
+        running.append(subprocess.Popen([sys.executable, str(OUT / run), s, "0", name(t, m, s, e)],
                                         cwd=ROOT, env=env, stdout=err, stderr=subprocess.STDOUT))
         print(time.strftime("%H:%M:%S"), "start", t, m, s, e, file=log, flush=True)
         time.sleep(20)

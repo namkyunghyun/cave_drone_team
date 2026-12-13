@@ -4,7 +4,7 @@
 
 Everything comes from what the drone senses during this flight (no recorded route).
 
-Localisation  odometry; GPS outside the cave for the landing. On the way home the odometry's vertical drift is
+Localisation  odometry; outside the cave the GPS, whose error is larger, only nudges it for the landing. On the way home the odometry's vertical drift is
               corrected from the floor height recorded under each breadcrumb, and its horizontal drift by matching
               each replan's sweep to the map, which is frozen once we turn home (scan matching).
 Mapping       3D log-odds voxel grid: a return adds L_HIT to its voxel, every voxel a beam crosses loses L_MISS.
@@ -138,6 +138,8 @@ LAND_R = 0.7              # m: land this close to the base by our GPS estimate (
                           # the rule is 3 m: from 1.5 m a 2 m GPS error landed us outside)
 HOLD_VZ, CONTACT_N = 1.0, 2    # on the floor press harder, and land once it held this many ticks (no bounce)
 TOUCH_VZ, TOUCH_R = 0.6, 1.5   # press down at this speed; give up the attempt this far (m) from the base
+GPS_K, GPS_ERR_M = 0.2, 2.5    # landing: trust our own position, corrected by this much of the GPS difference, or all
+                               # of it beyond GPS_ERR_M (the GPS error wanders by 1 m per axis, ours is smaller)
 LAND_V = 0.3              # m/s: land only this slow (a fast landing slides out of the base circle)
 HOME_STUCK, HOME_GIVE_UP_M = 20.0, 2.5   # no progress this long and within this of the base: land there
 GLOBAL_PAD_M = 4.0        # whole-map return plan: crop the map to the breadcrumbs' box plus this
@@ -390,7 +392,7 @@ class Team1Agent(Agent):
         self.zhist, self.lean = [], None    # floor heights under us (height fix); last lean direction
         self.half = 0
         self.best_d, self.best_t = np.inf, 0.0
-        self.touch, self.contact = False, 0   # pressing down onto the base; ticks on the floor in a row
+        self.touch, self.pressed, self.contact = False, False, 0   # pressing down onto the base; ticks on the floor in a row
         self.last_goal = np.full(3, np.nan)
         self.dbg_pts = []
         self.plan_ms = 0.0
@@ -1163,7 +1165,9 @@ class Team1Agent(Agent):
                     self.last_goal = np.asarray(self.goal).copy()
 
         if self.phase == "home":
-            gp = self.P + (self.gps_off if self.gps_off is not None else 0.0)
+            off = self.gps_off.copy() if self.gps_off is not None else np.zeros(3)
+            off[:2] *= max(GPS_K, 1 - GPS_ERR_M / max(float(np.linalg.norm(off[:2])), 0.1))
+            gp = self.P + off
             dxy = np.linalg.norm((self.base - gp)[:2])
             if dxy < self.best_d - 0.3:
                 self.best_d, self.best_t = dxy, obs.t
@@ -1173,12 +1177,13 @@ class Team1Agent(Agent):
                 self.touch = True
             elif dxy > TOUCH_R:
                 self.touch = False                   # pushed off: up again, and once more
-            self.contact = self.contact + 1 if self.touch and alt is None else 0
+            self.pressed = self.touch and alt is None
+            self.contact = self.contact + 1 if self.pressed and self.vxy < LAND_V else 0
             if self.contact >= CONTACT_N or (obs.t - self.best_t > HOME_STUCK and dxy < HOME_GIVE_UP_M)                     or obs.t - self.best_t > 3 * HOME_STUCK:
                 return Command(land=True)
             want = LAND_ALT if dxy < LAND_NEAR_M else HOME_ALT
             gz = gp[2] + (want - alt) if alt is not None else self.base[2]
-            carrot = np.array([self.base[0], self.base[1], gz]) - (self.gps_off if self.gps_off is not None else 0)
+            carrot = np.array([self.base[0], self.base[1], gz]) - off
             self.goal, self.goal_kind, self.path = carrot, "land", np.array([pos, carrot])
         else:
             carrot = self._carrot(pos)
@@ -1227,7 +1232,7 @@ class Team1Agent(Agent):
                 self.lean = None
 
         if self.phase == "home" and self.touch:
-            v[2] = -HOLD_VZ if self.contact else -TOUCH_VZ                         # past the floor rules above, against the ground effect
+            v[2] = -HOLD_VZ if self.pressed else -TOUCH_VZ                         # past the floor rules above, against the ground effect
         yaw_rate = 0.0
         to_t = self.target - pos
         if self.phase == "explore" and self.survivor is None and not self.target_done                 and np.linalg.norm(to_t) < 8.0:
