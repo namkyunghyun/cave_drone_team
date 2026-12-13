@@ -13,6 +13,8 @@ Planning      every REPLAN_S a Dijkstra over passable voxels in a window round t
               the breadcrumb graph (where we have flown) gives the way. Home: one whole-map path, then breadcrumbs.
 Control       carrot on the path, P control, braking for rock seen by the live LiDAR, vertical rules for the
               LiDAR's blind cone above and the ceiling's suction.
+Landing       press down onto the base under our own control; the land command (irrevocable, no position hold) only
+              once the hull rests on the floor, else ground effect and turbulence carry the drone off the base.
 Search        near the survivor: first places far from our track, then places the detector (6 m, +-60 deg) has
               not yet faced, from the positions and headings recorded on the way.
 
@@ -134,6 +136,8 @@ ZFIX_HOLD_S = 1.0         # ZFIX_FLAT): on a slope 1.5 m off reads the floor 0.5
 LAND_ALT, LAND_NEAR_M = 0.8, 4.0   # near the base come down to LAND_ALT first: from HOME_ALT the touchdown was too hard
 LAND_R = 0.7              # m: land this close to the base by our GPS estimate (the GPS is off by ~1 m, up to 2.5;
                           # the rule is 3 m: from 1.5 m a 2 m GPS error landed us outside)
+HOLD_VZ, CONTACT_N = 1.0, 2    # on the floor press harder, and land once it held this many ticks (no bounce)
+TOUCH_VZ, TOUCH_R = 0.6, 1.5   # press down at this speed; give up the attempt this far (m) from the base
 LAND_V = 0.3              # m/s: land only this slow (a fast landing slides out of the base circle)
 HOME_STUCK, HOME_GIVE_UP_M = 20.0, 2.5   # no progress this long and within this of the base: land there
 GLOBAL_PAD_M = 4.0        # whole-map return plan: crop the map to the breadcrumbs' box plus this
@@ -386,6 +390,7 @@ class Team1Agent(Agent):
         self.zhist, self.lean = [], None    # floor heights under us (height fix); last lean direction
         self.half = 0
         self.best_d, self.best_t = np.inf, 0.0
+        self.touch, self.contact = False, 0   # pressing down onto the base; ticks on the floor in a row
         self.last_goal = np.full(3, np.nan)
         self.dbg_pts = []
         self.plan_ms = 0.0
@@ -1164,7 +1169,12 @@ class Team1Agent(Agent):
                 self.best_d, self.best_t = dxy, obs.t
             alt = obs.range_down if obs.range_down is not None and np.isfinite(obs.range_down) else None
             low = alt is None or alt < LAND_ALT + 0.3
-            if (dxy < LAND_R and self.vxy < LAND_V and low) or (obs.t - self.best_t > HOME_STUCK and dxy < HOME_GIVE_UP_M)                     or obs.t - self.best_t > 3 * HOME_STUCK:
+            if dxy < LAND_R and self.vxy < LAND_V and low:
+                self.touch = True
+            elif dxy > TOUCH_R:
+                self.touch = False                   # pushed off: up again, and once more
+            self.contact = self.contact + 1 if self.touch and alt is None else 0
+            if self.contact >= CONTACT_N or (obs.t - self.best_t > HOME_STUCK and dxy < HOME_GIVE_UP_M)                     or obs.t - self.best_t > 3 * HOME_STUCK:
                 return Command(land=True)
             want = LAND_ALT if dxy < LAND_NEAR_M else HOME_ALT
             gz = gp[2] + (want - alt) if alt is not None else self.base[2]
@@ -1216,6 +1226,8 @@ class Team1Agent(Agent):
             else:
                 self.lean = None
 
+        if self.phase == "home" and self.touch:
+            v[2] = -HOLD_VZ if self.contact else -TOUCH_VZ                         # past the floor rules above, against the ground effect
         yaw_rate = 0.0
         to_t = self.target - pos
         if self.phase == "explore" and self.survivor is None and not self.target_done                 and np.linalg.norm(to_t) < 8.0:

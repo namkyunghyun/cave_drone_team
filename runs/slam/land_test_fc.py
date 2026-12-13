@@ -67,6 +67,6 @@ for seed in range(seed0, seed0 + n):
         res.append((seed, d.status, dxy, (sim.t - t_land) if t_land else None))
         took = None if res[-1][3] is None else round(res[-1][3], 1)
         dr = float(np.linalg.norm((d.true_pos() - p0)[:2])) if t_land else -1
-        print(f"seed {seed}: {d.status} {dxy:.2f} m from base I0={I0:.2f} fl0={fl0:.2f} drift={dr:.2f} landing took {took}", flush=True)
+        print(f"seed {seed}: {d.status} {dxy:.2f} m from base I0={I0:.2f} fl0={fl0:.2f} drift={dr:.2f} end={sim.t:.1f} landing took {took}", flush=True)
     finally:
         sim.close()
