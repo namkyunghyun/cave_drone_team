@@ -17,6 +17,8 @@ Landing       press down onto the base under our own control; the land command (
               once the hull rests on the floor, else ground effect and turbulence carry the drone off the base.
 Search        near the survivor: first places far from our track, then places the detector (6 m, +-60 deg) has
               not yet faced, from the positions and headings recorded on the way.
+Dead end      far from the survivor (> 100 m), 30 s without getting 5 m nearer: frontiers near our track since
+              then, or further from the survivor than we have been, cost more each second (the east corridor).
 
 Ideas from agents/planner.py (vDEMO), written anew here: log-odds with free-space carving, frontiers at the edge of
 the known free space, no planning through unknown space, braking for rock in a tube ahead, the height-weighted
@@ -69,6 +71,10 @@ DWELL_CELL = 2.0          # m, cell of the dwell map (s spent exploring in each 
 DWELL_R = 10.0            # m: time spent this close to a frontier counts against it ...
 DWELL_S = 60.0            # ... beyond this many s ...
 DWELL_W = 0.5             # ... at this many m of score per s: a chamber of columns keeps making frontiers; leave it
+STALL_M, STALL_S = 5.0, 30.0   # not this much nearer the survivor for this many s: a dead end; from then on the
+STALL_W = 1.0             # frontiers within DWELL_R of our track since cost this much more per s, all alike
+STALL_MIN_M = 100.0       # only with this much to go (across): nearer, the way may be up, which is no stall
+STALL_FAR_M = 15.0        # ... and so do frontiers this much further from the survivor than we have been
 MEM_FAILS = 3             # unreachable from inside the window this many times: forgotten
 CRUMB_M = 2.0             # m between breadcrumbs
 LINK_M = 3.0              # breadcrumbs this close are joined in the graph
@@ -109,6 +115,7 @@ PIN_S, PIN_HOLD_S = 0.8, 1.0   # asked down this long without going down = stuck
 OPEN_ALT, OPEN_H = 3.5, 20.0   # no rock mapped within OPEN_H above: stay OPEN_ALT over the floor (course rule:
                           # rock within 30 m above, else out of course)
 OPEN_VZ = 0.6             # m/s up to OPEN_ALT
+OPEN_ALT_GOAL = 2.2       # ... this high beside the survivor: from OPEN_ALT the rescue (3 m) is out of reach
 CEIL_DOWN = 0.4           # m/s down when the map has rock within 1.25 m above (ceiling effect reaches 0.8 m)
 LEAN_V, LEAN_CLEAR_M = 0.6, 2.0   # a blind climb drifts sideways to open space: the LiDAR then maps the way up
 VZ_BLIND = 0.3            # m/s up while the space above is not mapped free (the LiDAR cannot see up there)
@@ -365,6 +372,8 @@ class Team1Agent(Agent):
         self.entry_i = 0
         self.crumbs, self.adj = [], []      # breadcrumb graph: positions, neighbour lists
         self.mem = {}                       # frontier memory: key -> {"p", "crumb", "fails"}
+        self.near_d, self.near_at = np.inf, 0.0   # nearest to the survivor so far (across), and when
+        self.stall_trail, self.stall_s = [], 0.0   # places since then, and for how long
         self.dwell = {}                     # dwell cell -> s spent exploring there
         self.looks, self.look_next = [], 0.0   # (x, y, z, yaw) near the search ball, every LOOK_DT s
         self.banned = set()                 # memory cells reached or given up: never remembered again
@@ -675,6 +684,10 @@ class Team1Agent(Agent):
                 if np.linalg.norm(p - self.target) > self._search_r() + DWELL_R:   # not where the survivor is
                     near_t = float(dw_t[np.linalg.norm(dw_c - p, axis=1) < DWELL_R].sum())
                     s += DWELL_W * max(0.0, near_t - DWELL_S)
+                    if self.stall_s > STALL_S and self.near_d > STALL_MIN_M and (
+                            np.hypot(*(p - self.target)[:2]) > self.near_d + STALL_FAR_M
+                            or np.linalg.norm(np.array(self.stall_trail) - p, axis=1).min() < DWELL_R):
+                        s += STALL_W * (self.stall_s - STALL_S)
                 if k != self.goal_key:               # new goals: not one right beside us (the chased one is exempt)
                     s += GOAL_NEAR_W * max(0.0, GOAL_MIN_M - float(np.linalg.norm(p - pos)))
                 if k == self.goal_key:
@@ -1103,6 +1116,12 @@ class Team1Agent(Agent):
         if self.phase == "explore":
             dk = tuple(np.floor(pos / DWELL_CELL).astype(int))
             self.dwell[dk] = self.dwell.get(dk, 0.0) + dt
+            d = float(np.hypot(*(self.target - pos)[:2]))
+            if d < self.near_d - STALL_M:
+                self.near_d, self.near_at, self.stall_trail = d, obs.t, []
+            self.stall_s = obs.t - self.near_at
+            if not self.stall_trail or np.linalg.norm(pos - self.stall_trail[-1]) > DWELL_CELL:
+                self.stall_trail.append(pos.copy())
             if self._searching() and obs.t >= self.look_next \
                     and np.linalg.norm(pos - self.target) < self._search_r() + SEE_M:
                 self.looks.append((*pos, obs.yaw))
@@ -1219,9 +1238,12 @@ class Team1Agent(Agent):
                 v[2] = max(v[2], 0.3)
             else:
                 v[2] = 0.0
-        if self.phase in ("explore", "back") and rd < OPEN_ALT and v[2] < 0.3 and not rock_above \
+        at_goal = self.phase == "explore" and self.goal_kind == "target" and self.goal is not None \
+            and np.hypot(*(np.asarray(self.goal) - pos)[:2]) < 4.0
+        open_alt = OPEN_ALT_GOAL if at_goal else OPEN_ALT
+        if self.phase in ("explore", "back") and rd < open_alt and v[2] < 0.3 and not rock_above \
                 and not any(self.map.value(pos + [0, 0, h]) >= OCC_T for h in np.arange(1.0, OPEN_H + 0.1, 0.5)):
-            v[2] = max(v[2], OPEN_VZ if rd < OPEN_ALT - 0.4 else 0.0)   # open above: stay up
+            v[2] = max(v[2], OPEN_VZ if rd < open_alt - 0.4 else 0.0)   # open above: stay up
         if v[2] > VZ_BLIND and self.phase != "home":
             above = [self.map.value(pos + [0, 0, h]) for h in (0.75, 1.25)]
             if any(a > FREE_T for a in above):
