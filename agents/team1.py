@@ -19,6 +19,8 @@ Search        near the survivor: first places far from our track, then places th
               not yet faced, from the positions and headings recorded on the way.
 Dead end      far from the survivor (> 100 m), 30 s without getting 5 m nearer: frontiers near our track since
               then, or further from the survivor than we have been, cost more each second (the east corridor).
+              A frontier the window could not reach from inside three times is banned, not just forgotten: else
+              it came back and, just beyond the window, looked cheap again (back and forth between two of them).
 
 Ideas from agents/planner.py (vDEMO), written anew here: log-odds with free-space carving, frontiers at the edge of
 the known free space, no planning through unknown space, braking for rock in a tube ahead, the height-weighted
@@ -654,6 +656,7 @@ class Team1Agent(Agent):
                     e["fails"] += 1
                     if e["fails"] >= MEM_FAILS:
                         del self.mem[k]
+                        self.banned.add(k)
                     continue
                 if not np.isfinite(c) and not np.isnan(c) and k != self.goal_key:
                     continue                         # on the rim, not reached: wait till we see more of the way
