@@ -94,6 +94,53 @@ contour.frustumCulled = false;
 scene.add(contour);
 globalThis.mapPts = mapPts;
 
+// cave walls: the faces of our rock voxels that look onto air, corners nudged by a fixed hash so the walls come out
+// as faceted rock rather than cubes. Back faces are culled: from outside you look in through the roof (cutaway).
+const caveGeo = new THREE.BufferGeometry();
+const caveMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0.0 });
+const cave = new THREE.Mesh(caveGeo, caveMat);
+cave.frustumCulled = false;
+scene.add(cave);
+let meshMode = true;                      // M: cave walls  <->  dots + contour lines
+const ROCK = [[58, 52, 48], [92, 80, 68], [120, 108, 92], [150, 140, 128]];   // dark to pale stone
+const FACES = [                            // dir, 4 corners (unit cube offsets), counter-clockwise seen from the air
+  [[1, 0, 0], [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]]],
+  [[-1, 0, 0], [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]]],
+  [[0, 1, 0], [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]]],
+  [[0, -1, 0], [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]],
+  [[0, 0, 1], [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]],
+  [[0, 0, -1], [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]]],
+];
+const jit = (x, y, z, s) => { const h = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + s * 4.1) * 43758.5453; return (h - Math.floor(h) - 0.5) * 0.3; };
+function rebuildCave() {
+  const P = [], Cc = [];
+  for (const [k, p] of vox) {
+    const [a, b, c] = k.split(",").map(Number);
+    const t = (p[2] - zLo) / (zHi - zLo);
+    const stone = lerpStops(ROCK, 0.35 + 0.5 * (((a * 7 + b * 13 + c * 3) % 5) / 5));
+    const tint = lerpStops(HEIGHT, t);
+    const band = ((p[2] % 2) + 2) % 2 < RES;
+    let col = stone.map((v, i) => v * 0.78 + tint[i] * 0.22);
+    if (band) col = tint.map((v) => Math.min(1, v * 0.9 + 0.15));      // the 2 m contour, painted on the wall
+    for (const [d, corners] of FACES) {
+      if (vox.has(`${a + d[0]},${b + d[1]},${c + d[2]}`)) continue;  // hidden face
+      const q = corners.map(([u, v, w]) => {
+        const x = a + u, y = b + v, z = c + w;                        // shared corners move together: no cracks
+        return [(x + jit(x, y, z, 0)) * RES, (y + jit(x, y, z, 1)) * RES, (z + jit(x, y, z, 2)) * RES];
+      });
+      P.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]);
+      for (let r = 0; r < 6; r++) Cc.push(...col);
+    }
+  }
+  caveGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3));
+  caveGeo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(Cc), 3));
+  caveGeo.computeVertexNormals();
+}
+function applyMeshMode() {
+  cave.visible = meshMode;
+  mapPts.visible = contour.visible = !meshMode;
+}
+
 function rebuildMap() {
   const n = vox.size * SUB.length, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
   let i = 0, lo = Infinity, hi = -Infinity;
@@ -129,6 +176,8 @@ function rebuildMap() {
   mapGeo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   mapGeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
   mapGeo.computeBoundingSphere();
+  rebuildCave();
+  applyMeshMode();
   drawMiniBase();
 }
 
@@ -172,54 +221,67 @@ scene.add(frontPts);
 globalThis.frontPts = frontPts;
 let fronts = [];
 
-// drone: a quadcopter drawn 3x life size (X frame, motors, spinning prop discs, green nose / red tail lights),
-// a soft halo so it stays visible from the overview, the command arrow and the detector fan (6 m, +-60 deg)
+// drone: a slim quadcopter drawn 2.6x life size -- teardrop body with a cyan stripe, thin carbon arms, two-blade
+// props in thin guards, green nose / red tail lights, the LiDAR puck underneath -- with a headlamp that lights the
+// rock around it (the cave is dark), the command arrow and the detector fan (6 m, +-60 deg)
 const drone = new THREE.Group();
 const quad = new THREE.Group();
-quad.scale.setScalar(3.0);
+quad.scale.setScalar(2.6);
 drone.add(quad);
-scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+const hemi = new THREE.HemisphereLight(0xbfd4ff, 0x3a2f28, 1.5);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff1dc, 1.2);
 sun.position.set(0.4, -0.6, 1);
 scene.add(sun);
-const frameMat = new THREE.MeshStandardMaterial({ color: 0x8a96a3, metalness: 0.6, roughness: 0.35 });
-const shellMat = new THREE.MeshStandardMaterial({ color: 0xe8edf2, metalness: 0.1, roughness: 0.4 });
-const motorMat = new THREE.MeshStandardMaterial({ color: 0x101418, metalness: 0.8, roughness: 0.3 });
-const shell = new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 12), shellMat);
-shell.scale.set(1.35, 0.9, 0.45);
-quad.add(shell);
-const lidarCan = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.07, 16), motorMat);
-lidarCan.rotation.x = Math.PI / 2;
-lidarCan.position.z = -0.09;                                   // the LiDAR hangs under the body
-quad.add(lidarCan);
+const lamp = new THREE.PointLight(0xffe2b8, 60, 22, 1.6);       // headlamp
+lamp.position.set(0.6, 0, 0.2);
+drone.add(lamp);
+const carbon = new THREE.MeshStandardMaterial({ color: 0x1b1f24, metalness: 0.4, roughness: 0.45 });
+const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf2f5f8, metalness: 0.25, roughness: 0.28 });
+const accent = new THREE.MeshStandardMaterial({ color: 0x38e1d0, emissive: 0x38e1d0, emissiveIntensity: 0.6 });
+const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.2, 6, 18), bodyMat);
+body.rotation.z = Math.PI / 2;                                  // long axis forward
+body.scale.set(1, 1, 0.55);
+quad.add(body);
+const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.012, 0.004), accent);
+stripe.position.set(0, 0, 0.032);
+quad.add(stripe);
+const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 10), new THREE.MeshStandardMaterial({ color: 0x0b1a24, metalness: 0.9, roughness: 0.1 }));
+canopy.position.set(0.1, 0, 0.012);
+canopy.scale.set(1.3, 0.9, 0.6);
+quad.add(canopy);
+const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.04, 20), carbon);
+puck.rotation.x = Math.PI / 2;
+puck.position.z = -0.045;                                       // the LiDAR hangs under the body
+quad.add(puck);
 const props = [];
 for (let k = 0; k < 4; k++) {
-  const a = Math.PI / 4 + k * Math.PI / 2, L = 0.3, x = Math.cos(a) * L, y = Math.sin(a) * L;
-  const armM = new THREE.Mesh(new THREE.BoxGeometry(L, 0.035, 0.025), frameMat);
+  const a = Math.PI / 4 + k * Math.PI / 2, L = 0.27, x = Math.cos(a) * L, y = Math.sin(a) * L;
+  const armM = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.012, L, 10), carbon);
   armM.position.set(x / 2, y / 2, 0);
-  armM.rotation.z = a;
+  armM.rotation.z = a - Math.PI / 2;
   quad.add(armM);
-  const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.05, 14), motorMat);
+  const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.03, 16), carbon);
   motor.rotation.x = Math.PI / 2;
-  motor.position.set(x, y, 0.02);
+  motor.position.set(x, y, 0.012);
   quad.add(motor);
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.13, 28), new THREE.MeshBasicMaterial({ color: 0xbfe9ff,
-    transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
-  disc.position.set(x, y, 0.05);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.115, 32), new THREE.MeshBasicMaterial({ color: 0xcfefff,
+    transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
+  disc.position.set(x, y, 0.03);
   quad.add(disc);
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.02, 0.004), new THREE.MeshBasicMaterial({ color: 0xdfe8ee }));
-  blade.position.set(x, y, 0.052);
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.014, 0.003), new THREE.MeshStandardMaterial({ color: 0xe9eef2 }));
+  blade.position.set(x, y, 0.031);
   quad.add(blade);
   props.push(blade);
-  const guard = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.006, 6, 32), frameMat);   // prop guards (the frame has them)
-  guard.position.set(x, y, 0.05);
+  const guard = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.004, 6, 40), carbon);   // prop guards (the frame has them)
+  guard.position.set(x, y, 0.03);
   quad.add(guard);
-  const led = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), new THREE.MeshBasicMaterial({ color: x > 0 ? C.green : C.red }));
-  led.position.set(x, y, -0.03);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), new THREE.MeshBasicMaterial({ color: x > 0 ? C.green : C.red }));
+  led.position.set(x, y, -0.008);
   quad.add(led);
 }
-const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex, color: 0xffe7b0, transparent: true, opacity: 0.35, depthWrite: false }));
-halo.scale.setScalar(2.4);
+const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex, color: 0xffe7b0, transparent: true, opacity: 0.22, depthWrite: false }));
+halo.scale.setScalar(2.0);
 drone.add(halo);
 const fanGeo = new THREE.CircleGeometry(6, 32, -Math.PI / 3, 2 * Math.PI / 3);
 const fan = new THREE.Mesh(fanGeo, new THREE.MeshBasicMaterial({ color: C.pink, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
@@ -493,8 +555,13 @@ function drawTimeline() {
 let camMode = "chase", auto = true, autoUntil = 0;
 addEventListener("keydown", (e) => {
   if (e.key === "1") { camMode = "chase"; auto = false; }
-  if (e.key === "2") { camMode = "overview"; auto = false; }
+  if (e.key === "2") {
+    camMode = "overview"; auto = false;
+    const bs = mapGeo.boundingSphere;                 // step back to see the whole map
+    if (bs) { camera.position.set(bs.center.x + bs.radius, bs.center.y - bs.radius, bs.center.z + bs.radius * 0.9); controls.target.copy(bs.center); }
+  }
   if (e.key === "3") { camMode = "top"; auto = false; }
+  if (e.key === "m" || e.key === "M") { meshMode = !meshMode; applyMeshMode(); toast(meshMode ? "동굴 벽" : "점구름 + 등고선", "", 1200); }
   if (e.key === "c" || e.key === "C") { auto = !auto; toast(auto ? "카메라 자동" : "카메라 수동", "", 1200); }
 });
 function cinematicEvent() { if (auto) autoUntil = performance.now() + 6000; }
@@ -504,6 +571,8 @@ function updateCamera() {
   let mode = camMode;
   if (auto) mode = performance.now() < autoUntil || S.done ? "overview" : "chase";
   controls.enabled = mode === "overview";
+  const near = mode === "chase" ? 4.0 : 0.1;          // chase: cut away the rock between the lens and the drone
+  if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
   if (!h || !h.pos) return;
   const p = new THREE.Vector3(...h.pos);
   if (mode === "chase") {
