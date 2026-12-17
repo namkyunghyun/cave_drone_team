@@ -106,11 +106,12 @@ const caveGeo = new THREE.BufferGeometry();
 caveGeo.setAttribute("position", livePos);
 caveGeo.setAttribute("color", liveCol);
 caveGeo.setDrawRange(0, 0);
-const caveMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0.0 });
+const caveMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0.0,
+  transparent: true, opacity: 0.16, depthWrite: false });   // faint: the dots and contour lines lead
 const cave = new THREE.Mesh(caveGeo, caveMat);
 cave.frustumCulled = false;
 scene.add(cave);
-let meshMode = true;                      // M: cave walls  <->  our map as dots + contour lines
+let meshMode = true;                      // M: faint cave walls on / off (dots and contour lines always)
 const liveVox = new Set();
 let liveN = 0, liveDirty = -1;
 const FACES = [                            // dir, 4 corners (unit cube offsets), counter-clockwise seen from the air
@@ -158,7 +159,7 @@ function flushLive() {                    // once a frame: upload only the new f
 }
 function applyMeshMode() {
   cave.visible = meshMode;
-  mapPts.visible = contour.visible = !meshMode;
+  mapPts.visible = contour.visible = true;
 }
 
 const mapSphere = new THREE.Sphere();
@@ -171,11 +172,18 @@ function rebuildMap() {
   mapSphere.center.set((mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2);
   mapSphere.radius = Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) / 2;
   dotsStale = true;
-  if (!meshMode) buildDots();
+  scheduleDots();
   applyMeshMode();
   drawMiniBase();
 }
+let dotsTimer = 0, dotsLast = -1e9;
+function scheduleDots() {                 // at most every 1.5 s, off the message handler
+  if (dotsTimer) return;
+  dotsTimer = setTimeout(() => { dotsTimer = 0; dotsLast = performance.now(); buildDots(); },
+    Math.max(0, 1500 - (performance.now() - dotsLast)));
+}
 function buildDots() {
+  const t0 = performance.now();
   dotsStale = false;
   const n = vox.size * SUB.length, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
   let i = 0;
@@ -209,6 +217,7 @@ function buildDots() {
   mapGeo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   mapGeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
   mapGeo.computeBoundingSphere();
+  globalThis.dotsMs = performance.now() - t0;
 }
 
 // track: our own position every tick, coloured by speed; dashed on the way home
@@ -318,6 +327,25 @@ const fanGeo = new THREE.CircleGeometry(6, 32, -Math.PI / 3, 2 * Math.PI / 3);
 const fan = new THREE.Mesh(fanGeo, new THREE.MeshBasicMaterial({ color: C.pink, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
 drone.add(fan);
 scene.add(drone);
+// safety zones the agent keeps round itself, as wire spheres (three rings each), drawn through the rock:
+// 0.5 m RED_M (rock this close pushes us off), 1.0 m TIGHT_M (at most 2 m/s across), 1.2 m YELLOW_M (turbulence:
+// closing speed capped). A zone lights up while the nearest rock is inside it.
+const ZONES = [[0.5, 0xff4a4a], [1.0, 0xff9a3c], [1.2, 0xffe066]];
+const hitbox = new THREE.Group();
+const zoneMats = ZONES.map(([r, c]) => {
+  const m = new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: 0.7, depthTest: false });
+  const pts = [];
+  for (let i = 0; i <= 96; i++) { const a = (i / 96) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0)); }
+  const g = new THREE.BufferGeometry().setFromPoints(pts);
+  for (const [rx, ry] of [[0, 0], [Math.PI / 2, 0], [Math.PI / 2, Math.PI / 2]]) {
+    const ring = new THREE.Line(g, m);
+    ring.rotation.set(rx, ry, 0);
+    ring.renderOrder = 10;
+    hitbox.add(ring);
+  }
+  return m;
+});
+scene.add(hitbox);
 const arrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 1, C.text, 0.5, 0.3);
 scene.add(arrow);
 
@@ -593,7 +621,8 @@ addEventListener("keydown", (e) => {
     if (bs) { camera.position.set(bs.center.x + bs.radius, bs.center.y - bs.radius, bs.center.z + bs.radius * 0.9); controls.target.copy(bs.center); }
   }
   if (e.key === "3") { camMode = "top"; auto = false; }
-  if (e.key === "m" || e.key === "M") { meshMode = !meshMode; if (!meshMode && dotsStale) buildDots(); applyMeshMode(); toast(meshMode ? "동굴 벽" : "점구름 + 등고선", "", 1200); }
+  if (e.key === "m" || e.key === "M") { meshMode = !meshMode; applyMeshMode(); toast(meshMode ? "동굴 벽 켬" : "동굴 벽 끔", "", 1200); }
+  if (e.key === "h" || e.key === "H") { hitbox.visible = !hitbox.visible; toast(hitbox.visible ? "안전 구역 켬" : "안전 구역 끔", "", 1200); }
   if (e.key === "c" || e.key === "C") { auto = !auto; toast(auto ? "카메라 자동" : "카메라 수동", "", 1200); }
 });
 function cinematicEvent() { if (auto) autoUntil = performance.now() + 6000; }
@@ -664,6 +693,10 @@ function frame(now) {
   const dy = Math.atan2(Math.sin(S.yaw - drone.rotation.z), Math.cos(S.yaw - drone.rotation.z));
   drone.rotation.z += dy * k;
   arrow.position.copy(drone.position);
+  hitbox.position.copy(drone.position);
+  hitbox.rotation.z = drone.rotation.z;
+  const nr = S.hud && S.hud.near;
+  ZONES.forEach(([r], i) => { zoneMats[i].opacity = nr != null && nr < r ? 1.0 : 0.7; });
   updateCamera(k);
   flushLive();
   for (const b of props) b.rotation.z += 0.9;               // props spin
