@@ -36,6 +36,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 const resize = () => {
   renderer.setSize(innerWidth, innerHeight, false);
+  for (const m of [globalThis.mapPts, globalThis.frontPts]) if (m) m.material.uniforms.scale.value = innerHeight / 2;
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 };
@@ -46,22 +47,85 @@ resize();
 const vox = new Map();                    // "i,j,k" -> [x, y, z]
 let zLo = 0, zHi = 10;
 const mapGeo = new THREE.BufferGeometry();
-const mapPts = new THREE.Points(mapGeo, new THREE.PointsMaterial({ size: 0.42, vertexColors: true, sizeAttenuation: true }));
+// a round dot (crisp edge via alphaTest), so the cloud reads as rock, not as a grid of squares
+const dotTex = (() => {
+  const c = document.createElement("canvas"); c.width = c.height = 64;
+  const g = c.getContext("2d"), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.55, "rgba(235,235,235,1)"); r.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+})();
+const SUB = [[-0.17, -0.12, 0.1], [0.14, 0.16, -0.13], [0.05, -0.18, -0.02], [-0.12, 0.15, 0.16]];   // dots per voxel
+// round dots sized in metres but never over maxPx on screen, none within NEAR_CUT m of the camera (in the chase
+// view the rock right by the lens would cover the screen), fogged with distance like the rest of the scene
+const NEAR_CUT = 3.0;
+function dotMaterial(size, maxPx, tint) {
+  return new THREE.ShaderMaterial({
+    uniforms: { size: { value: size }, scale: { value: innerHeight / 2 }, maxPx: { value: maxPx },
+                tint: { value: new THREE.Color(tint ?? 0xffffff) }, useTint: { value: tint != null ? 1 : 0 },
+                fogCol: { value: new THREE.Color(0x04060a) }, fogD: { value: 0.006 }, nearCut: { value: NEAR_CUT } },
+    vertexShader: `
+      uniform float size, scale, maxPx, useTint, nearCut; uniform vec3 tint;
+      attribute vec3 color; varying vec3 vC; varying float vD;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vD = -mv.z;
+        gl_PointSize = vD < nearCut ? 0.0 : clamp(size * scale / vD, 1.5, maxPx);
+        vC = useTint > 0.5 ? tint : color;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform vec3 fogCol; uniform float fogD; varying vec3 vC; varying float vD;
+      void main() {
+        vec2 q = gl_PointCoord * 2.0 - 1.0; float r = dot(q, q);
+        if (r > 1.0) discard;
+        vec3 c = vC * (1.08 - 0.3 * r);                    // a touch of roundness
+        float f = 1.0 - exp(-fogD * fogD * vD * vD);
+        gl_FragColor = vec4(mix(c, fogCol, f), 1.0);
+      }`,
+  });
+}
+const mapPts = new THREE.Points(mapGeo, dotMaterial(0.36, 7.0));
 scene.add(mapPts);
+// contour lines: every 2 m of height, rock voxels of that layer joined to their touching neighbours
+const contourGeo = new THREE.BufferGeometry();
+const contour = new THREE.LineSegments(contourGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9 }));
+contour.frustumCulled = false;
+scene.add(contour);
+globalThis.mapPts = mapPts;
 
 function rebuildMap() {
-  const n = vox.size, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  const n = vox.size * SUB.length, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
   let i = 0, lo = Infinity, hi = -Infinity;
   for (const p of vox.values()) { lo = Math.min(lo, p[2]); hi = Math.max(hi, p[2]); }
   zLo = lo; zHi = Math.max(hi, lo + 1);
   for (const p of vox.values()) {
-    pos.set(p, i * 3);
     let c = lerpStops(HEIGHT, (p[2] - zLo) / (zHi - zLo));
     const band = ((p[2] % 2) + 2) % 2 < RES;                       // one voxel layer every 2 m
     c = band ? c.map((v) => Math.min(1, v * 1.25 + 0.25)) : c.map((v) => v * 0.7);
-    col.set(c, i * 3);
-    i += 1;
+    const h = ((p[0] * 73.1 + p[1] * 37.7 + p[2] * 19.3) % 1 + 1) % 1;  // fixed per voxel: no shimmer on rebuild
+    for (let k = 0; k < SUB.length; k++) {
+      const o = SUB[(k + Math.floor(h * 4)) % SUB.length];
+      pos[i * 3] = p[0] + o[0]; pos[i * 3 + 1] = p[1] + o[1]; pos[i * 3 + 2] = p[2] + o[2];
+      const sh = 0.85 + 0.3 * ((h + k * 0.37) % 1);                   // a little grain, like real returns
+      col[i * 3] = Math.min(1, c[0] * sh); col[i * 3 + 1] = Math.min(1, c[1] * sh); col[i * 3 + 2] = Math.min(1, c[2] * sh);
+      i += 1;
+    }
   }
+  const seg = [], segC = [];
+  for (const [k, p] of vox) {
+    if (((p[2] % 2) + 2) % 2 >= RES) continue;                   // only the contour layers
+    const [a, b, c] = k.split(",").map(Number);
+    const col = lerpStops(HEIGHT, (p[2] - zLo) / (zHi - zLo)).map((v) => Math.min(1, v * 1.3 + 0.3));
+    for (const [da, db] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+      const q = vox.get(`${a + da},${b + db},${c}`);
+      if (!q) continue;
+      seg.push(p[0], p[1], p[2], q[0], q[1], q[2]);
+      segC.push(...col, ...col);
+    }
+  }
+  contourGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(seg), 3));
+  contourGeo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(segC), 3));
   mapGeo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   mapGeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
   mapGeo.computeBoundingSphere();
@@ -103,19 +167,60 @@ scene.add(carrot);
 const goal = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.07, 6, 32), new THREE.MeshBasicMaterial({ color: C.cyan }));
 scene.add(goal);
 const frontGeo = new THREE.BufferGeometry();
-const frontPts = new THREE.Points(frontGeo, new THREE.PointsMaterial({ color: C.cyan, size: 0.55, transparent: true, opacity: 0.85 }));
+const frontPts = new THREE.Points(frontGeo, dotMaterial(0.5, 6.0, C.cyan));
 scene.add(frontPts);
+globalThis.frontPts = frontPts;
 let fronts = [];
 
-// drone: body, command arrow, detector fan (6 m, +-60 deg)
+// drone: a quadcopter drawn 3x life size (X frame, motors, spinning prop discs, green nose / red tail lights),
+// a soft halo so it stays visible from the overview, the command arrow and the detector fan (6 m, +-60 deg)
 const drone = new THREE.Group();
-const arm = new THREE.MeshBasicMaterial({ color: 0xcfd8df });
-for (const a of [Math.PI / 4, -Math.PI / 4]) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 0.06), arm);
-  m.rotation.z = a;
-  drone.add(m);
+const quad = new THREE.Group();
+quad.scale.setScalar(3.0);
+drone.add(quad);
+scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+sun.position.set(0.4, -0.6, 1);
+scene.add(sun);
+const frameMat = new THREE.MeshStandardMaterial({ color: 0x8a96a3, metalness: 0.6, roughness: 0.35 });
+const shellMat = new THREE.MeshStandardMaterial({ color: 0xe8edf2, metalness: 0.1, roughness: 0.4 });
+const motorMat = new THREE.MeshStandardMaterial({ color: 0x101418, metalness: 0.8, roughness: 0.3 });
+const shell = new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 12), shellMat);
+shell.scale.set(1.35, 0.9, 0.45);
+quad.add(shell);
+const lidarCan = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.07, 16), motorMat);
+lidarCan.rotation.x = Math.PI / 2;
+lidarCan.position.z = -0.09;                                   // the LiDAR hangs under the body
+quad.add(lidarCan);
+const props = [];
+for (let k = 0; k < 4; k++) {
+  const a = Math.PI / 4 + k * Math.PI / 2, L = 0.3, x = Math.cos(a) * L, y = Math.sin(a) * L;
+  const armM = new THREE.Mesh(new THREE.BoxGeometry(L, 0.035, 0.025), frameMat);
+  armM.position.set(x / 2, y / 2, 0);
+  armM.rotation.z = a;
+  quad.add(armM);
+  const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.05, 14), motorMat);
+  motor.rotation.x = Math.PI / 2;
+  motor.position.set(x, y, 0.02);
+  quad.add(motor);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.13, 28), new THREE.MeshBasicMaterial({ color: 0xbfe9ff,
+    transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+  disc.position.set(x, y, 0.05);
+  quad.add(disc);
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.02, 0.004), new THREE.MeshBasicMaterial({ color: 0xdfe8ee }));
+  blade.position.set(x, y, 0.052);
+  quad.add(blade);
+  props.push(blade);
+  const guard = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.006, 6, 32), frameMat);   // prop guards (the frame has them)
+  guard.position.set(x, y, 0.05);
+  quad.add(guard);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), new THREE.MeshBasicMaterial({ color: x > 0 ? C.green : C.red }));
+  led.position.set(x, y, -0.03);
+  quad.add(led);
 }
-drone.add(new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.14), new THREE.MeshBasicMaterial({ color: C.red })));
+const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex, color: 0xffe7b0, transparent: true, opacity: 0.35, depthWrite: false }));
+halo.scale.setScalar(2.4);
+drone.add(halo);
 const fanGeo = new THREE.CircleGeometry(6, 32, -Math.PI / 3, 2 * Math.PI / 3);
 const fan = new THREE.Mesh(fanGeo, new THREE.MeshBasicMaterial({ color: C.pink, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
 drone.add(fan);
@@ -231,7 +336,10 @@ function setPhase(p) {
 }
 
 function toast(text, cls = "", ms = 2500) {
+  const key = text.replace(/[0-9.]+/g, "#");                   // one at a time per kind (the wall warning repeats)
+  document.querySelectorAll("#toasts .toast").forEach((o) => { if (o.dataset.key === key) o.remove(); });
   const el = document.createElement("div");
+  el.dataset.key = key;
   el.className = `toast ${cls}`;
   el.textContent = text;
   $("toasts").prepend(el);
@@ -400,7 +508,7 @@ function updateCamera() {
   const p = new THREE.Vector3(...h.pos);
   if (mode === "chase") {
     const f = new THREE.Vector3(Math.cos(S.yaw), Math.sin(S.yaw), 0);
-    camGoal.copy(p).addScaledVector(f, -9).add(new THREE.Vector3(0, 0, 4.5));
+    camGoal.copy(p).addScaledVector(f, -6.5).add(new THREE.Vector3(0, 0, 3.0));
     lookGoal.copy(p).addScaledVector(f, 5);
     camera.position.lerp(camGoal, 0.06);
     controls.target.lerp(lookGoal, 0.1);
@@ -449,6 +557,7 @@ let lastPanel = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   updateCamera();
+  for (const b of props) b.rotation.z += 0.9;               // props spin
   if (now - lastPanel > 100) { lastPanel = now; updatePanels(); drawPolar(); drawMini(); drawTimeline(); }
   renderer.render(scene, camera);
 }
