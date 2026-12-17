@@ -80,6 +80,8 @@ class A(T.Agent):
         if ABORT and ((s.phase in ("enter", "explore") and obs.t > ABORT[0]) or obs.t > ABORT[1]):
             return T.Command(land=True)        # hopeless: do not spend another half hour on it
         cmd = super().step(obs)
+        if os.environ.get("SLAM_DEBUG"):       # as the viewer does every tick: debug() must not change the flight
+            json.dumps(s.debug(), default=lambda o: np.asarray(o).tolist())
         if fake is not None and getattr(cmd, "land", False) and FK["land"] is None:
             FK["land"] = round(obs.t, 1)
             gp = s.P + (s.gps_off if s.gps_off is not None else 0.0)    # GPS-fixed, as the landing uses

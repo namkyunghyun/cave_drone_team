@@ -33,7 +33,7 @@ class A(T.Agent):
         return super().step(obs)
 
 if n > 1:                                   # one child process per seed, then the summary
-    res = []
+    res, hits = [], []
     for seed in range(seed0, seed0 + n):
         out = subprocess.run([sys.executable, __file__, sys.argv[1], str(seed), "1", *sys.argv[4:]],
                              capture_output=True, text=True).stdout
@@ -41,9 +41,11 @@ if n > 1:                                   # one child process per seed, then t
         print(line, flush=True)
         w = line.split()
         res.append((seed, w[2], float(w[3]), float(w[-1]) if w[-1] != "None" else None))
+        hits.append(float(w[w.index("hit") + 1]) if "hit" in w else 0.0)
     dx = np.array([r[2] for r in res])
     print(f"SUMMARY {' '.join(sys.argv[4:]) or 'default'}: n={len(res)} outside3m={int((dx > 3).sum())} "
-          f"max={dx.max():.2f} mean={dx.mean():.2f} long_landings={sum(1 for r in res if r[3] and r[3] > 4)}")
+          f"max={dx.max():.2f} mean={dx.mean():.2f} long_landings={sum(1 for r in res if r[3] and r[3] > 4)} "
+          f"hit_max={max(hits):.2f} hits>=1.0={sum(h >= 1.0 for h in hits)} crashed={sum(r[1] == 'crashed' for r in res)}")
     sys.exit()
 res = []
 for seed in range(seed0, seed0 + n):
@@ -64,6 +66,6 @@ for seed in range(seed0, seed0 + n):
         dxy = float(np.linalg.norm((d.true_pos() - sim.base)[:2]))
         res.append((seed, d.status, dxy, (sim.t - t_land) if t_land else None))
         took = None if res[-1][3] is None else round(res[-1][3], 1)
-        print(f"seed {seed}: {d.status} {dxy:.2f} m from base, landing took {took}", flush=True)
+        print(f"seed {seed}: {d.status} {dxy:.2f} m from base, hit {max(d.hits, default=0.0):.2f} landing took {took}", flush=True)
     finally:
         sim.close()

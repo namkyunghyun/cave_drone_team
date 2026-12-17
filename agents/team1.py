@@ -21,6 +21,11 @@ Dead end      far from the survivor (> 100 m), 30 s without getting 5 m nearer: 
               then, or further from the survivor than we have been, cost more each second (the east corridor).
               A frontier the window could not reach from inside three times is banned, not just forgotten: else
               it came back and, just beyond the window, looked cheap again (back and forth between two of them).
+Speed         a carrot pulled in short near rock keeps up to twice the speed (horizontal only); with rock within
+              1 m at most 2 m/s horizontally (a ledge can show up 1 m ahead in a narrow gap).
+Hard hits     climbing while the nearest rock comes 0.3 m closer in 0.5 s: climb at most 0.5 m/s for 1 s, and
+              not at all within 1.3 m (the LiDAR cannot see straight up; the ceiling suction did the rest). Pressing
+              down onto the base: falling 0.3 m/s faster than asked (floor turbulence), brake upward.
 
 Ideas from agents/planner.py (vDEMO), written anew here: log-odds with free-space carving, frontiers at the edge of
 the known free space, no planning through unknown space, braking for rock in a tube ahead, the height-weighted
@@ -94,12 +99,14 @@ RESCUED_M = 2.7           # survivor fix this close = rescued (the rule: 3 m, in
 
 # ---- control
 KP = 0.8                  # velocity command = KP * (carrot - position)
+PULL_MAX = 2.0            # a carrot pulled in only for the line of sight keeps up to this much of the speed
 CARROT_M = 4.0            # m ahead on the path: KP * CARROT_M (3.2) is above VMAX, so we cruise at VMAX
 VMAX = 3.0               # m/s (the airframe's limit); rock ahead brakes it (BRAKE_A, BRAKE_MARGIN)
 BRAKE_A = 3.0             # m/s^2 counted on for braking (25 deg tilt gives ~4.6)
 BRAKE_MARGIN = 0.6        # m left in front of rock once stopped
 TUBE_R = 0.5              # m, rock this close to the line ahead counts
 RED_M, PUSH_V = 0.5, 0.8  # red zone: rock closer than this pushes us off at up to PUSH_V
+TIGHT_M, TIGHT_V = 1.0, 2.0   # rock this close: at most this fast horizontally (a ledge can show up 1 m ahead)
 YELLOW_M = 1.2            # yellow zone (the guide's turbulence distance): closing speed capped ...
 CLOSE_K = 2.0             # ... at CLOSE_K * (distance - RED_M) m/s toward that rock
 YELLOW_K = 40             # nearest returns checked for the closing speed
@@ -120,6 +127,8 @@ OPEN_VZ = 0.6             # m/s up to OPEN_ALT
 OPEN_ALT_GOAL = 2.2       # ... this high beside the survivor: from OPEN_ALT the rescue (3 m) is out of reach
 CEIL_DOWN = 0.4           # m/s down when the map has rock within 1.25 m above (ceiling effect reaches 0.8 m)
 LEAN_V, LEAN_CLEAR_M = 0.6, 2.0   # a blind climb drifts sideways to open space: the LiDAR then maps the way up
+CLOSE_M, CLOSE_DR, CLOSE_CLIMB_V, CLOSE_HOLD_S = 2.0, 0.3, 0.5, 1.0   # rock closing in while we climb: slow
+CLOSE_STOP_M = 1.3        # ... and with it this close, stop climbing (0.5 m/s was still sucked up to 1.1)
 VZ_BLIND = 0.3            # m/s up while the space above is not mapped free (the LiDAR cannot see up there)
 
 # ---- home
@@ -146,6 +155,7 @@ LAND_ALT, LAND_NEAR_M = 0.8, 4.0   # near the base come down to LAND_ALT first: 
 LAND_R = 0.7              # m: land this close to the base by our GPS estimate (the GPS is off by ~1 m, up to 2.5;
                           # the rule is 3 m: from 1.5 m a 2 m GPS error landed us outside)
 HOLD_VZ, CONTACT_N = 1.0, 2    # on the floor press harder, and land once it held this many ticks (no bounce)
+DIVE_DV, DIVE_UP = 0.3, 0.3    # touching down: falling this much faster than asked, ask this much up instead
 TOUCH_VZ, TOUCH_R = 0.6, 1.5   # press down at this speed; give up the attempt this far (m) from the base
 GPS_K, GPS_ERR_M = 0.2, 2.5    # landing: trust our own position, corrected by this much of the GPS difference, or all
                                # of it beyond GPS_ERR_M (the GPS error wanders by 1 m per axis, ours is smaller)
@@ -382,6 +392,7 @@ class Team1Agent(Agent):
         self.chase = (None, np.inf, 0.0)    # (goal key, best distance to it, when it last got 0.5 m better)
         self.path, self.goal, self.goal_kind, self.goal_key = None, None, "", None
         self.corner = None
+        self.pull = 1.0
         self.back_skip = 0                  # crumbs skipped on the way home after getting stuck
         self.home_gd = None                 # breadcrumb-graph distance of every crumb to the first one
         self.hpath, self.hprog, self.htried = None, 0, False   # whole-map return path, our segment on it
@@ -392,6 +403,7 @@ class Team1Agent(Agent):
         self.gps_off, self.gps_since = None, None
         self.last_t = None
         self.prev_z = None
+        self.near_hist, self.close_until = [], -1.0   # (t, nearest rock) for the last 0.5 s; slow climb until
         self.prev_vzc, self.pin_s, self.unpin_t = 0.0, 0.0, -1.0   # last vz asked; s asked down without going; escape until
         self.zc = 0.0                       # height fix added to the odometry z (see ZFIX_*)
         self.dxy = np.zeros(2)              # horizontal fix added to the odometry on the way home (see MATCH_*)
@@ -963,6 +975,7 @@ class Team1Agent(Agent):
     # ------------------------------------------------------------------ control
     def _carrot(self, pos):
         """The point CARROT_M along the path from where we are on it (projection onto the nearest segment)."""
+        self.pull = 1.0
         if self.path is None or len(self.path) == 0:
             return None
         P = np.asarray(self.path, float)
@@ -999,6 +1012,7 @@ class Team1Agent(Agent):
             c, rest = walk(left)
             if self.win is None or self._chord_free(pos, c):
                 break
+        self.pull = min(PULL_MAX, full / left) if rest == 0 else 1.0   # (at the path's end: stop there)
         # A frontier is a place to fly through, not to stop at: past the path's end, carry on along its last
         # leg (the live LiDAR braking still stops us for rock there).
         if rest > 0 and self.phase == "explore" and self.goal_kind == "frontier" and len(P) >= 2:
@@ -1213,10 +1227,16 @@ class Team1Agent(Agent):
         if carrot is None:
             v = np.zeros(3)
         else:
-            v = np.clip(KP * (carrot - pos), -self.vmax, self.vmax)
+            v = KP * (carrot - pos)
+            if self.phase in ("explore", "back") and carrot is not None and self.pull > 1.0:
+                v[:2] = v[:2] * self.pull   # horizontal only: a 4x climb flew us into the ceiling
+            v = np.clip(v, -self.vmax, self.vmax)
         if self.phase in ("explore", "back"):
             v = self._corner_limit(v)
         v, fwd, near = self._limit(obs, v)
+        sxy = float(np.hypot(v[0], v[1]))
+        if self.phase != "home" and near < TIGHT_M and sxy > TIGHT_V:
+            v[:2] = v[:2] * (TIGHT_V / sxy)
         v = np.clip(v, -self.vmax, self.vmax)
         v[2] = np.clip(v[2], -VZ_MAX, VZ_MAX)
         rd = obs.range_down if obs.range_down is not None and np.isfinite(obs.range_down) else np.inf
@@ -1247,6 +1267,12 @@ class Team1Agent(Agent):
         if self.phase in ("explore", "back") and rd < open_alt and v[2] < 0.3 and not rock_above \
                 and not any(self.map.value(pos + [0, 0, h]) >= OCC_T for h in np.arange(1.0, OPEN_H + 0.1, 0.5)):
             v[2] = max(v[2], OPEN_VZ if rd < open_alt - 0.4 else 0.0)   # open above: stay up
+        self.near_hist = [h for h in self.near_hist if h[0] >= obs.t - 0.55] + [(obs.t, near)]
+        if self.phase != "home" and v[2] > CLOSE_CLIMB_V and near < CLOSE_M \
+                and self.near_hist[0][0] <= obs.t - 0.45 and self.near_hist[0][1] - near > CLOSE_DR:
+            self.close_until = obs.t + CLOSE_HOLD_S
+        if self.phase != "home" and obs.t < self.close_until:
+            v[2] = min(v[2], CLOSE_CLIMB_V if near >= CLOSE_STOP_M else 0.0)   # climbing into rock the LiDAR cannot see above: hard hits
         if v[2] > VZ_BLIND and self.phase != "home":
             above = [self.map.value(pos + [0, 0, h]) for h in (0.75, 1.25)]
             if any(a > FREE_T for a in above):
@@ -1257,7 +1283,7 @@ class Team1Agent(Agent):
                 self.lean = None
 
         if self.phase == "home" and self.touch:
-            v[2] = -HOLD_VZ if self.pressed else -TOUCH_VZ                         # past the floor rules above, against the ground effect
+            v[2] = -HOLD_VZ if self.pressed else (DIVE_UP if vz_now < -TOUCH_VZ - DIVE_DV else -TOUCH_VZ)                         # past the floor rules above, against the ground effect
         yaw_rate = 0.0
         to_t = self.target - pos
         if self.phase == "explore" and self.survivor is None and not self.target_done                 and np.linalg.norm(to_t) < 8.0:
@@ -1284,6 +1310,7 @@ class Team1Agent(Agent):
                                *np.round(v, 2), round(min(fwd, 99), 2), round(min(near, 99), 2), len(self.mem),
                                round(self.plan_ms), *(np.round(carrot, 2) if carrot is not None else [np.nan] * 3),
                                round(min(rd, 99), 2), round(vz_now, 2)])
+        self.hud = (v.copy(), fwd, near, rd, carrot, obs.t)   # for debug() only
         self.prev_z = pos[2]
         self.prev_vzc = float(v[2])
         return Command(vel=v, yaw_rate=yaw_rate)
@@ -1300,6 +1327,22 @@ class Team1Agent(Agent):
             out["goal"] = np.asarray(self.goal).tolist()
         if len(self.dbg_pts):
             out["points"] = np.asarray(self.dbg_pts).tolist()
+        hud = getattr(self, "hud", None)
+        if hud is not None:
+            v, fwd, near, rd, carrot, t = hud
+            r = lambda a: None if a is None else np.round(np.asarray(a, float), 2).tolist()
+            f = lambda x: None if not np.isfinite(x) else round(float(x), 2)
+            out["hud"] = {"t": round(float(t), 1), "phase": self.phase, "kind": self.goal_kind,
+                          "pos": r(self.P), "v": r(v), "fwd": f(fwd), "near": f(near), "rd": f(rd),
+                          "carrot": r(carrot), "target": r(self.target), "terr": self.terr,
+                          "survivor": r(self.survivor), "base": r(self.base), "mem": len(self.mem)}
+        if self.win is not None and self.plan_t != getattr(self, "viz_plan_t", None):
+            self.viz_plan_t = self.plan_t       # one packet per replan (never read by the flight)
+            w = self.win
+            out["plan"] = {"t": round(float(self.plan_t), 1), "lo": w.cmin.tolist(),
+                           "hi": (w.cmin + w.size - 1).tolist(),
+                           "vox": (np.argwhere(w.occ) + w.cmin).reshape(-1).tolist(),
+                           "front": [np.round(e["p"], 1).tolist() for e in self.mem.values()]}
         return out
 
 

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Team1 SLAM 뷰어</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="top">
+  <div id="title"><b>Team1 SLAM</b><span id="sub">연결 중…</span></div>
+  <div id="chips">
+    <span data-p="enter">진입</span><span data-p="explore">탐색</span><span data-p="found">생존자 발견</span>
+    <span data-p="back">귀환</span><span data-p="home">착륙</span><span data-p="done">완료</span>
+  </div>
+</div>
+
+<div id="clock">
+  <div id="lap">00:00.0</div>
+  <div id="lapbar"><div id="lapfill"></div><div id="lapref"></div></div>
+  <div id="lapnote"><span id="lapgoal"></span><span id="lapref-l"></span></div>
+</div>
+
+<div id="right">
+  <div class="panel">
+    <div class="row"><span class="k">SPEED</span><span class="v"><b id="spd">0.00</b> m/s</span></div>
+    <div class="gauge"><div class="red" style="left:66.7%"></div><div class="fill" id="spdbar"></div></div>
+    <div class="scale"><span>0</span><span class="warn">2.0 충돌 시 추락</span><span>3.0</span></div>
+    <div class="row small"><span class="k">수직</span><span id="vz">0.00 m/s</span><span class="k">명령</span><span id="vcmd">0.0</span></div>
+  </div>
+  <div class="panel">
+    <div class="row"><span class="k">NEAREST ROCK</span><span class="v"><b id="near">-</b> m</span></div>
+    <div class="gauge"><div class="red" style="left:0;width:24%"></div><div class="fill" id="nearbar"></div></div>
+    <div class="scale"><span class="warn">1.2 난류</span><span>5 m</span></div>
+    <div class="row small"><span class="k">앞 바위</span><span id="fwd">-</span><span class="k">바닥 위</span><span id="rd">-</span></div>
+  </div>
+  <div class="panel">
+    <div class="row"><span class="k">BATTERY</span><span class="v"><b id="bat">100</b> %</span></div>
+    <div class="gauge"><div class="fill green" id="batbar"></div></div>
+  </div>
+  <div class="panel grid">
+    <span class="k">생존자까지</span><span id="dsurv">-</span>
+    <span class="k">기지까지</span><span id="dhome">-</span>
+    <span class="k">지도</span><span id="nvox">0 칸</span>
+    <span class="k">프런티어</span><span id="nfront">0</span>
+    <span class="k">목표</span><span id="kind">-</span>
+  </div>
+  <div class="panel center">
+    <div class="row"><span class="k">LIDAR 360°</span><span class="warn" id="nearest-dir"></span></div>
+    <canvas id="polar" width="200" height="200"></canvas>
+  </div>
+</div>
+
+<div id="mini">
+  <div class="row"><b>Top View</b><span class="k" id="minik">우리 지도 · 0.5 m 칸</span></div>
+  <canvas id="minimap" width="360" height="240"></canvas>
+  <div class="legend">
+    <span style="color:#4c8dff">━ 지나온 길</span><span style="color:#ffb020">┅ 계획 경로</span>
+    <span style="color:#38e1d0">■ 프런티어</span><span style="color:#ff4fa3">◆ 생존자</span><span style="color:#59e08a">■ 기지</span>
+  </div>
+</div>
+
+<div id="legend3d">
+  <span><i class="ramp"></i>벽 높이</span><span><i class="ramp spd"></i>궤적 속도</span>
+  <span class="k">카메라 1 추적 · 2 전체 · 3 위 · C 자동</span>
+</div>
+
+<div id="timeline"><div id="tl"></div><div id="tlnow"></div></div>
+<div id="toasts"></div>
+
+<script type="importmap">
+{"imports": {
+  "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+}}
+</script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
