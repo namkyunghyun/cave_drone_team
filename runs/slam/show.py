@@ -27,7 +27,14 @@ sim = subprocess.Popen([sys.executable, "-m", "cavesim.run", "--agent", a.agent,
                         "--drones", "1", "--lidar", "lite", "--seed", str(a.seed), "--target-error", str(a.terr),
                         "--speed", a.speed, "--wait", "--no-browser",
                         "--http-port", a.http_port, "--ws-port", a.ws_port])
-time.sleep(3)                                   # let the servers come up
+import socket
+for _ in range(120):                            # the servers take ~15-20 s (map load): open the tabs only then
+    try:
+        socket.create_connection(("localhost", int(a.http_port)), timeout=1).close()   # not the ws port: a connect there could start the flight
+        break
+    except OSError:
+        time.sleep(0.5)
+time.sleep(1)
 base = f"http://localhost:{a.http_port}"
 if a.only != "standard":
     webbrowser.open(f"{base}/viewer_team1/?ws={a.ws_port}")
