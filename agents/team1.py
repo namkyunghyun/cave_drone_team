@@ -17,6 +17,7 @@ Landing       press down onto the base under our own control; the land command (
               once the hull rests on the floor, else ground effect and turbulence carry the drone off the base.
 Search        near the survivor: first places far from our track, then places the detector (6 m, +-60 deg) has
               not yet faced, from the positions and headings recorded on the way.
+              Inside the search ball the drone turns at 1.2 rad/s so the detector sweeps all round as we pass.
 Dead end      far from the survivor (> 100 m), 30 s without getting 5 m nearer: frontiers near our track since
               then, or further from the survivor than we have been, cost more each second (the east corridor).
               A frontier the window could not reach from inside three times is banned, not just forgotten: else
@@ -94,7 +95,7 @@ SEE_M, SEE_DEG = 5.0, 50.0   # a search place is looked at once the detector (6 
 LOOK_DT = 0.3                # far off the nose (margin); our pose is noted every LOOK_DT s near the search ball
 SEARCH_LOOK_M = 4.0       # a place within this of where we have flown counts as looked at (detector 6 m, +-60 deg)
 SEARCH_LOW_M = 1.5        # search places at most this high over the floor (the detector sees +-60 deg off the nose)
-SEARCH_SPIN = 0.6         # rad/s yaw while inside the search ball: the detector looks all round as we go
+SEARCH_SPIN = 1.2         # rad/s yaw while inside the search ball: the detector looks all round as we go
 RESCUED_M = 2.7           # survivor fix this close = rescued (the rule: 3 m, in sight; a detection is in sight)
 
 # ---- control
