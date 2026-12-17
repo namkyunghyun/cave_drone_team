@@ -94,15 +94,25 @@ contour.frustumCulled = false;
 scene.add(contour);
 globalThis.mapPts = mapPts;
 
-// cave walls: the faces of our rock voxels that look onto air, corners nudged by a fixed hash so the walls come out
-// as faceted rock rather than cubes. Back faces are culled: from outside you look in through the roof (cutaway).
+// cave walls, built live from the LiDAR: every tick, each 0.5 m cell a return lands in for the first time gets the
+// faces of its cube that look back toward the sensor, corners nudged by a fixed hash (shared corners move together,
+// so the walls come out as faceted rock without cracks). The returns come in the simulator's frame; they are shifted
+// by (our position estimate - the sensor's position) so they sit on our track and our map. Back faces are culled:
+// from outside you look in through the roof (cutaway).
+const LIVE_MAX = 1800000;                 // vertices (6 per face)
+const livePos = new THREE.BufferAttribute(new Float32Array(LIVE_MAX * 3), 3).setUsage(THREE.DynamicDrawUsage);
+const liveCol = new THREE.BufferAttribute(new Float32Array(LIVE_MAX * 3), 3).setUsage(THREE.DynamicDrawUsage);
 const caveGeo = new THREE.BufferGeometry();
+caveGeo.setAttribute("position", livePos);
+caveGeo.setAttribute("color", liveCol);
+caveGeo.setDrawRange(0, 0);
 const caveMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0.0 });
 const cave = new THREE.Mesh(caveGeo, caveMat);
 cave.frustumCulled = false;
 scene.add(cave);
-let meshMode = true;                      // M: cave walls  <->  dots + contour lines
-const ROCK = [[58, 52, 48], [92, 80, 68], [120, 108, 92], [150, 140, 128]];   // dark to pale stone
+let meshMode = true;                      // M: cave walls  <->  our map as dots + contour lines
+const liveVox = new Set();
+let liveN = 0, liveDirty = -1;
 const FACES = [                            // dir, 4 corners (unit cube offsets), counter-clockwise seen from the air
   [[1, 0, 0], [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]]],
   [[-1, 0, 0], [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]]],
@@ -112,40 +122,63 @@ const FACES = [                            // dir, 4 corners (unit cube offsets)
   [[0, 0, -1], [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]]],
 ];
 const jit = (x, y, z, s) => { const h = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + s * 4.1) * 43758.5453; return (h - Math.floor(h) - 0.5) * 0.3; };
-function rebuildCave() {
-  const P = [], Cc = [];
-  for (const [k, p] of vox) {
-    const [a, b, c] = k.split(",").map(Number);
-    const t = (p[2] - zLo) / (zHi - zLo);
-    const stone = lerpStops(ROCK, 0.35 + 0.5 * (((a * 7 + b * 13 + c * 3) % 5) / 5));
-    const tint = lerpStops(HEIGHT, t);
-    const band = ((p[2] % 2) + 2) % 2 < RES;
-    let col = stone.map((v, i) => v * 0.78 + tint[i] * 0.22);
-    if (band) col = tint.map((v) => Math.min(1, v * 0.9 + 0.15));      // the 2 m contour, painted on the wall
+function addScan(L, truePos, ourPos) {
+  const off = [ourPos[0] - truePos[0], ourPos[1] - truePos[1], ourPos[2] - truePos[2]];
+  const P = livePos.array, Cc = liveCol.array, start = liveN;
+  for (let i = 0; i + 2 < L.length; i += 3) {
+    const x = L[i] + off[0], y = L[i + 1] + off[1], z = L[i + 2] + off[2];
+    const a = Math.floor(x / RES), b = Math.floor(y / RES), c = Math.floor(z / RES), k = `${a},${b},${c}`;
+    if (liveVox.has(k)) continue;
+    liveVox.add(k);
+    const zc = (c + 0.5) * RES;
+    const tint = lerpStops(HEIGHT, (zc - zLo) / (zHi - zLo));           // the dots' height colours
+    const band = ((zc % 2) + 2) % 2 < RES;
+    const grain = 0.88 + 0.12 * ((((a * 7 + b * 13 + c * 3) % 5) + 5) % 5) / 4;
+    const col = band ? tint.map((v) => Math.min(1, v * 1.2 + 0.25))      // the 2 m contour, painted on the wall
+      : tint.map((v) => v * 0.72 * grain);
+    const to = [ourPos[0] - (a + 0.5) * RES, ourPos[1] - (b + 0.5) * RES, ourPos[2] - zc];
     for (const [d, corners] of FACES) {
-      if (vox.has(`${a + d[0]},${b + d[1]},${c + d[2]}`)) continue;  // hidden face
+      if (d[0] * to[0] + d[1] * to[1] + d[2] * to[2] <= 0) continue;  // faces away from the sensor
+      if (liveVox.has(`${a + d[0]},${b + d[1]},${c + d[2]}`)) continue;
+      if (liveN + 6 > LIVE_MAX) return;
       const q = corners.map(([u, v, w]) => {
-        const x = a + u, y = b + v, z = c + w;                        // shared corners move together: no cracks
-        return [(x + jit(x, y, z, 0)) * RES, (y + jit(x, y, z, 1)) * RES, (z + jit(x, y, z, 2)) * RES];
+        const X = a + u, Y = b + v, Z = c + w;
+        return [(X + jit(X, Y, Z, 0)) * RES, (Y + jit(X, Y, Z, 1)) * RES, (Z + jit(X, Y, Z, 2)) * RES];
       });
-      P.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]);
-      for (let r = 0; r < 6; r++) Cc.push(...col);
+      for (const v of [q[0], q[1], q[2], q[0], q[2], q[3]]) { P.set(v, liveN * 3); Cc.set(col, liveN * 3); liveN += 1; }
     }
   }
-  caveGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3));
-  caveGeo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(Cc), 3));
-  caveGeo.computeVertexNormals();
+  if (liveN > start) liveDirty = liveDirty < 0 ? start : Math.min(liveDirty, start);
+}
+function flushLive() {                    // once a frame: upload only the new faces
+  if (liveDirty < 0) return;
+  for (const at of [livePos, liveCol]) { at.clearUpdateRanges(); at.addUpdateRange(liveDirty * 3, (liveN - liveDirty) * 3); at.needsUpdate = true; }
+  caveGeo.setDrawRange(0, liveN);
+  liveDirty = -1;
 }
 function applyMeshMode() {
   cave.visible = meshMode;
   mapPts.visible = contour.visible = !meshMode;
 }
 
+const mapSphere = new THREE.Sphere();
+let dotsStale = true;
 function rebuildMap() {
+  const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+  for (const p of vox.values()) for (let j = 0; j < 3; j++) { mn[j] = Math.min(mn[j], p[j]); mx[j] = Math.max(mx[j], p[j]); }
+  if (!vox.size) return;
+  zLo = mn[2]; zHi = Math.max(mx[2], mn[2] + 1);
+  mapSphere.center.set((mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2);
+  mapSphere.radius = Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) / 2;
+  dotsStale = true;
+  if (!meshMode) buildDots();
+  applyMeshMode();
+  drawMiniBase();
+}
+function buildDots() {
+  dotsStale = false;
   const n = vox.size * SUB.length, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
-  let i = 0, lo = Infinity, hi = -Infinity;
-  for (const p of vox.values()) { lo = Math.min(lo, p[2]); hi = Math.max(hi, p[2]); }
-  zLo = lo; zHi = Math.max(hi, lo + 1);
+  let i = 0;
   for (const p of vox.values()) {
     let c = lerpStops(HEIGHT, (p[2] - zLo) / (zHi - zLo));
     const band = ((p[2] % 2) + 2) % 2 < RES;                       // one voxel layer every 2 m
@@ -176,9 +209,6 @@ function rebuildMap() {
   mapGeo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   mapGeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
   mapGeo.computeBoundingSphere();
-  rebuildCave();
-  applyMeshMode();
-  drawMiniBase();
 }
 
 // track: our own position every tick, coloured by speed; dashed on the way home
@@ -225,6 +255,7 @@ let fronts = [];
 // props in thin guards, green nose / red tail lights, the LiDAR puck underneath -- with a headlamp that lights the
 // rock around it (the cave is dark), the command arrow and the detector fan (6 m, +-60 deg)
 const drone = new THREE.Group();
+const droneGoal = new THREE.Vector3();
 const quad = new THREE.Group();
 quad.scale.setScalar(2.6);
 drone.add(quad);
@@ -312,6 +343,8 @@ function onState(msg) {
   S.battery = d.battery ?? S.battery;
   S.truePos = d.pos;                       // only to put this sweep's returns around the sensor (polar plot)
   if (d.lidar) S.lidar = d.lidar;
+  const hp = d.debug && d.debug.hud && d.debug.hud.pos;
+  if (d.lidar && hp && d.pos) addScan(d.lidar, d.pos, hp);
   const dbg = d.debug || {};
   if (dbg.plan) onPlan(dbg.plan);
   if (dbg.path && dbg.path.length > 1) {
@@ -345,11 +378,10 @@ function onHud(h, d) {
   const speed = Math.hypot(...S.vel);
   addTrack(h.phase === "back" || h.phase === "home" ? trackBack : trackOut, p, speed);
   if (S.t - (track2d.at(-1)?.[3] ?? -1) >= 0.5) track2d.push([p[0], p[1], h.phase === "back" || h.phase === "home", S.t]);
-  drone.position.set(...p);
-  drone.rotation.z = S.yaw;
+  droneGoal.set(...p);
+  if (!drone.visible) drone.position.copy(droneGoal);
   drone.visible = true;
   const v = new THREE.Vector3(...h.v);
-  arrow.position.set(...p);
   arrow.setDirection(v.length() > 1e-3 ? v.clone().normalize() : new THREE.Vector3(1, 0, 0));
   arrow.setLength(Math.max(0.3, v.length() * 1.6), 0.45, 0.28);
   arrow.visible = true;
@@ -557,16 +589,16 @@ addEventListener("keydown", (e) => {
   if (e.key === "1") { camMode = "chase"; auto = false; }
   if (e.key === "2") {
     camMode = "overview"; auto = false;
-    const bs = mapGeo.boundingSphere;                 // step back to see the whole map
+    const bs = mapSphere.radius ? mapSphere : null;   // step back to see the whole map
     if (bs) { camera.position.set(bs.center.x + bs.radius, bs.center.y - bs.radius, bs.center.z + bs.radius * 0.9); controls.target.copy(bs.center); }
   }
   if (e.key === "3") { camMode = "top"; auto = false; }
-  if (e.key === "m" || e.key === "M") { meshMode = !meshMode; applyMeshMode(); toast(meshMode ? "동굴 벽" : "점구름 + 등고선", "", 1200); }
+  if (e.key === "m" || e.key === "M") { meshMode = !meshMode; if (!meshMode && dotsStale) buildDots(); applyMeshMode(); toast(meshMode ? "동굴 벽" : "점구름 + 등고선", "", 1200); }
   if (e.key === "c" || e.key === "C") { auto = !auto; toast(auto ? "카메라 자동" : "카메라 수동", "", 1200); }
 });
 function cinematicEvent() { if (auto) autoUntil = performance.now() + 6000; }
 const camGoal = new THREE.Vector3(), lookGoal = new THREE.Vector3();
-function updateCamera() {
+function updateCamera(k = 0.1) {
   const h = S.hud;
   let mode = camMode;
   if (auto) mode = performance.now() < autoUntil || S.done ? "overview" : "chase";
@@ -574,13 +606,13 @@ function updateCamera() {
   const near = mode === "chase" ? 4.0 : 0.1;          // chase: cut away the rock between the lens and the drone
   if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
   if (!h || !h.pos) return;
-  const p = new THREE.Vector3(...h.pos);
+  const p = drone.position;                           // the smoothed drone, not the last state
   if (mode === "chase") {
-    const f = new THREE.Vector3(Math.cos(S.yaw), Math.sin(S.yaw), 0);
+    const yaw = drone.rotation.z, f = new THREE.Vector3(Math.cos(yaw), Math.sin(yaw), 0);
     camGoal.copy(p).addScaledVector(f, -6.5).add(new THREE.Vector3(0, 0, 3.0));
     lookGoal.copy(p).addScaledVector(f, 5);
-    camera.position.lerp(camGoal, 0.06);
-    controls.target.lerp(lookGoal, 0.1);
+    camera.position.lerp(camGoal, k * 0.5);
+    controls.target.lerp(lookGoal, k);
     camera.lookAt(controls.target);
   } else if (mode === "top") {
     camGoal.copy(p).add(new THREE.Vector3(0, -0.01, 70));
@@ -588,8 +620,8 @@ function updateCamera() {
     controls.target.lerp(p, 0.1);
     camera.lookAt(controls.target);
   } else {
-    if (mapGeo.boundingSphere) {
-      const bs = mapGeo.boundingSphere;
+    if (mapSphere.radius) {
+      const bs = mapSphere;
       controls.target.lerp(bs.center, 0.03);
       if (auto) {                                   // slow orbit around the whole map
         const a = performance.now() / 12000;
@@ -622,10 +654,18 @@ function connect() {
 }
 connect();
 
-let lastPanel = 0;
+let lastPanel = 0, lastFrame = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  updateCamera();
+  const dt = Math.min(0.1, (now - lastFrame) / 1000 || 0.016);
+  lastFrame = now;
+  const k = 1 - Math.exp(-dt * 10);                       // ease toward the last state (10 states/s)
+  drone.position.lerp(droneGoal, k);
+  const dy = Math.atan2(Math.sin(S.yaw - drone.rotation.z), Math.cos(S.yaw - drone.rotation.z));
+  drone.rotation.z += dy * k;
+  arrow.position.copy(drone.position);
+  updateCamera(k);
+  flushLive();
   for (const b of props) b.rotation.z += 0.9;               // props spin
   if (now - lastPanel > 100) { lastPanel = now; updatePanels(); drawPolar(); drawMini(); drawTimeline(); }
   renderer.render(scene, camera);
