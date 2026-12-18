@@ -10,7 +10,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 제출 파일 | **`agents/team1.py` 하나** (현재 = v74, 태그 `slam-v74`) |
+| 제출 파일 | **`agents/team1.py` 하나** (v74, 태그 `slam-v74`) — 확정 내용은 `SUBMISSION.md` |
 | v74 백업 | `runs/slam/snapshots/team1_v74_final.py` (제출본과 바이트 단위 동일), git 태그 `slam-v74` |
 | 최종 후보 | v83 (오차 0에서는 v74와 틱 단위로 동일, `target_error_m == 20`일 때만 v79b 경로) — 윈도우에서 검증 중 |
 | 브랜치 | 윈도우 `windows-stable`, 맥북 `mac-optimization`, 기존 `team1-slam`(= 출발점 공통 커밋) |

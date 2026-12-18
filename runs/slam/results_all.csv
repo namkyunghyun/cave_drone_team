@@ -1911,7 +1911,10 @@ w79,w79,windows,8,0.0,True,311.2,{'0': 175.5},0.69,[1],[],[],[],team1_w79.py,659
 w79,w79,windows,87333,0.0,True,329.8,{'0': 190.4},0.89,[4],[],[],[],team1_w79.py,659d61dac452733e,w79_rescue_easy_s87333.json
 w79,w79,windows,9,0.0,True,321.3,{'0': 181.7},0.88,[4],[],[],[],team1_w79.py,659d61dac452733e,w79_rescue_easy_s9.json
 w79,w79,windows,93585,0.0,True,305.7,{'0': 171.6},0.0,[0],[],[],[],team1_w79.py,659d61dac452733e,w79_rescue_easy_s93585.json
+w79b,w79b,windows,0,0.0,True,303.4,{'0': 164.8},0.49,[2],[],[],[],team1_w79b.py,850009f37fde29af,w79b_rescue_easy_s0.json
+w79b,w79b,windows,1,0.0,True,318.3,{'0': 171.5},0.34,[1],[],[],[],team1_w79b.py,850009f37fde29af,w79b_rescue_easy_s1.json
 w79b,w79b,windows,2,0.0,True,355.7,{'0': 219.5},0.53,[1],[],[],[],team1_w79b.py,850009f37fde29af,w79b_rescue_easy_s2.json
+w79b,w79b,windows,24768,0.0,True,316.1,{'0': 177.8},0.95,[3],[],[],[],team1_w79b.py,850009f37fde29af,w79b_rescue_easy_s24768.json
 w79b,w79b,windows,3,0.0,True,310.3,{'0': 169.0},0.39,[3],[],[],[],team1_w79b.py,850009f37fde29af,w79b_rescue_easy_s3.json
 w79b,w79b,windows,39645,0.0,True,298.0,{'0': 158.1},0.4,[1],[],[],[],team1_w79b.py,850009f37fde29af,w79b_rescue_easy_s39645.json
 w79b,w79b,windows,4,20.0,True,344.3,{'0': 199.0},0.0,[0],[],[],[],team1_w79b.py,850009f37fde29af,w79b_rescue_easy_s4_e20.json
