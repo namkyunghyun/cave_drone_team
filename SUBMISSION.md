@@ -1,6 +1,8 @@
 # 제출 파일 (Team1)
 
 **제출할 파일은 `agents/team1.py` 하나입니다. 버전은 v74입니다.**
+> **윈도우 현재 최종 모델: v74 (`agents/team1.py`) — `FINAL_WINDOWS.md` 참고.**
+
 
 | 항목 | 내용 |
 |---|---|
