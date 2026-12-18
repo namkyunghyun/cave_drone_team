@@ -42,7 +42,7 @@ python -m cavesim.run --agent agents.team1_pid --map rescue_easy --drones 1 --li
 - 뷰어 없이 결과만 보려면 끝에 `--headless`를 붙입니다. 끝나면 `"success": true`와 `"lap_time_s"`가 출력됩니다.
 - 시드는 `--seed N`으로 바꿉니다. 같은 코드와 시드는 같은 결과를 냅니다.
 - PID 에이전트는 매 틱을 `runs/pid_log.csv`에 기록합니다(보고서 그림의 재료).
-- SLAM 에이전트의 전용 뷰어(`viewer_team1/`)와 표준 뷰어를 한 비행에 같이 띄우려면 `python runs/slam/show.py <시드> [20]`.
+- SLAM 에이전트의 전용 뷰어(`viewer_team1/`)와 표준 뷰어를 한 비행에 같이 띄우려면 `python runs/slam/show.py <시드> [20]`. 전용 뷰어 화면 구성과 단축키는 [`viewer_team1/README.md`](viewer_team1/README.md).
 - SLAM 시험 기록(0.1 s 비행 csv + 결과 json)을 남기려면 `python runs/slam/run_slam.py <시드> 0 <태그>` (오차 20은 환경 변수 `SLAM_TERR=20`).
 
 ### SLAM 에이전트 결과 (v86, 윈도우 PC)
@@ -110,7 +110,7 @@ cave_drone_team/
 │       ├── patches/              +   버전 사이 변경을 만드는 패치 스크립트
 │       ├── key_logs/             +   주요 실패 사례의 비행 기록 (gzip)
 │       └── <태그>_rescue_easy_s<시드>[_e20].json  + 모든 시험 결과 (w86 = 최종 v86)
-├── viewer_team1/                 + SLAM 전용 뷰어 (지도, 안전 구역, 경로 표시)
+├── viewer_team1/                 + SLAM 전용 뷰어 (지도, 안전 구역, 경로 표시) — 화면 설명: viewer_team1/README.md
 ├── cavesim/                        시뮬레이터 (원본, 수정하지 않음)
 ├── viewer/                         표준 Three.js 뷰어 (원본)
 ├── maps/                           맵 (원본; 정답 파일은 에이전트·시험 도구 모두 읽지 않음)
