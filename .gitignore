@@ -20,3 +20,22 @@ runs/slam/*
 !runs/slam/*_suite.log
 .claude/
 *.zip
+# kept: the table of every result, the list of local-only large logs, and gzipped tick logs of the key cases
+!runs/slam/results_all.csv
+!runs/slam/large_logs_inventory.csv
+!runs/slam/key_logs/
+runs/slam/snapshots/__pycache__/
+
+# never commit: environments, caches, temp files, secrets
+.venv/
+venv/
+env/
+.env
+.env.*
+*.pem
+*.key
+credentials*.json
+.DS_Store
+Thumbs.db
+*.tmp
+*.log.tmp

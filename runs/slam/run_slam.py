@@ -99,6 +99,11 @@ res["wall_s"] = round(time.time() - w0)
 res["map"], res["stop"], res["abort"], res["target_error_m"] = MAP, STOP, ABORT, TERR
 res["agent"] = os.environ.get("SLAM_AGENT", "agents/team1.py")
 res["hits"] = HITS
+import hashlib, platform                  # which machine and which exact code made this result (Windows vs Mac runs)
+res["seed"], res["tag"] = seed, tag
+res["os"], res["python"] = f"{platform.system()} {platform.release()}", platform.python_version()
+res["host"] = os.environ.get("SLAM_HOST", platform.system().lower())
+res["agent_sha256"] = hashlib.sha256(Path(res["agent"]).read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:16]
 res["sim_other"] = {k: v for k, v in r.items() if k not in keys}      # every other field the sim reports
 if fake is not None:
     res["fake"] = FAKE_KEY
