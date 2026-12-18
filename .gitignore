@@ -24,6 +24,8 @@ runs/slam/*
 !runs/slam/results_all.csv
 !runs/slam/large_logs_inventory.csv
 !runs/slam/key_logs/
+!runs/slam/best_mac/
+!runs/slam/mac*_vs_m74.csv
 runs/slam/snapshots/__pycache__/
 
 # never commit: environments, caches, temp files, secrets

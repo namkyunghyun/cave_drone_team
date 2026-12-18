@@ -26,11 +26,11 @@ for a in sys.argv[2:]:
     m = a[0] + ("_na" if len(a) > 3 and a[3] == "na" else "")
     items.append((t or tag0, m, a[1], a[2] if len(a) > 2 else "0"))
 name = lambda t, m, s, e="0": f"{t}_{m}_s{s}" + (f"_e{e}" if e != "0" else "")
-jobs = [it for it in items if not (OUT / f"{name(*it)}.json").exists()]
 # SUITE_WAIT=a.json,b.json: runs started elsewhere hold the two slots until these exist
 for w in filter(None, os.environ.get("SUITE_WAIT", "").split(",")):
     while not (OUT / w).exists():
         time.sleep(10)
+jobs = [it for it in dict.fromkeys(items) if not (OUT / f"{name(*it)}.json").exists()]   # (after the wait: done ones skipped; no repeats)
 tag = tag0
 log = open(OUT / f"{tag}_suite.log", "a")
 running = []

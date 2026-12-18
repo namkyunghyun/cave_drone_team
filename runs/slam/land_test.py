@@ -40,24 +40,29 @@ if n > 1:                                   # one child process per seed, then t
         line = [l for l in out.splitlines() if l.startswith("seed ")][-1]
         print(line, flush=True)
         w = line.split()
-        res.append((seed, w[2], float(w[3]), float(w[-1]) if w[-1] != "None" else None))
+        res.append((seed, w[2], float(w[3]), float(w[w.index("took") + 1]) if w[w.index("took") + 1] != "None" else None,
+                    float(w[-1]) if w[-1] != "None" else None))
         hits.append(float(w[w.index("hit") + 1]) if "hit" in w else 0.0)
     dx = np.array([r[2] for r in res])
     print(f"SUMMARY {' '.join(sys.argv[4:]) or 'default'}: n={len(res)} outside3m={int((dx > 3).sum())} "
           f"max={dx.max():.2f} mean={dx.mean():.2f} long_landings={sum(1 for r in res if r[3] and r[3] > 4)} "
-          f"hit_max={max(hits):.2f} hits>=1.0={sum(h >= 1.0 for h in hits)} crashed={sum(r[1] == 'crashed' for r in res)}")
+          f"hit_max={max(hits):.2f} hits>=1.0={sum(h >= 1.0 for h in hits)} crashed={sum(r[1] == 'crashed' for r in res)} "
+          f"home_s mean={np.mean([r[4] for r in res if r[4]]):.2f} max={max(r[4] for r in res if r[4]):.1f}")
     sys.exit()
 res = []
 for seed in range(seed0, seed0 + n):
     rng = np.random.default_rng(seed + 1000)
     a = rng.uniform(0, 2 * np.pi)
+    box = {}
     def make(*args):
-        ag = A(*args); ag.away = np.array([8 * np.cos(a), 8 * np.sin(a), 2.5]); return ag
+        ag = A(*args); ag.away = np.array([8 * np.cos(a), 8 * np.sin(a), 2.5]); box["ag"] = ag; return ag
     sim = Simulator("maps/rescue_easy", 1, make, cfg=SimConfig(mission_time_s=80), lidar="lite", seed=seed)
-    t_land = None
+    t_land = t_home = None
     try:
         while sim.step():
             d = sim.drones[0]
+            if t_home is None and getattr(box.get("ag"), "phase", "") == "home":
+                t_home = sim.t
             if d.status == "landing" and t_land is None:
                 t_land = sim.t
             if d.status in ("landed", "crashed"):
@@ -66,6 +71,6 @@ for seed in range(seed0, seed0 + n):
         dxy = float(np.linalg.norm((d.true_pos() - sim.base)[:2]))
         res.append((seed, d.status, dxy, (sim.t - t_land) if t_land else None))
         took = None if res[-1][3] is None else round(res[-1][3], 1)
-        print(f"seed {seed}: {d.status} {dxy:.2f} m from base, hit {max(d.hits, default=0.0):.2f} landing took {took}", flush=True)
+        print(f"seed {seed}: {d.status} {dxy:.2f} m from base, hit {max(d.hits, default=0.0):.2f} landing took {took} home_s {None if t_home is None else round(sim.t - t_home, 1)}", flush=True)
     finally:
         sim.close()
