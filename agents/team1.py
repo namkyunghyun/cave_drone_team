@@ -22,10 +22,13 @@ Dead end      far from the survivor (> 100 m), 30 s without getting 5 m nearer: 
               then, or further from the survivor than we have been, cost more each second (the east corridor).
               A frontier the window could not reach from inside three times is banned, not just forgotten: else
               it came back and, just beyond the window, looked cheap again (back and forth between two of them).
+Path          the way to the chosen goal comes from a second search in which narrow places (rock within ~1.2 m,
+              where we fly slowly) cost 1.8 times, so the drone takes the quicker, not the shorter, way.
 Speed         a carrot pulled in short near rock keeps up to twice the speed (horizontal only); with rock within
               1 m at most 2 m/s horizontally (a ledge can show up 1 m ahead in a narrow gap).
 Hard hits     climbing while the nearest rock comes 0.3 m closer in 0.5 s: climb at most 0.5 m/s for 1 s, and
-              not at all within 1.3 m (the LiDAR cannot see straight up; the ceiling suction did the rest). Pressing
+              not at all within 1.3 m (the LiDAR cannot see straight up; the ceiling suction did the rest), only
+              below 1 m/s across (faster, the closing rock is a wall we pass, not a ceiling). Pressing
               down onto the base: falling 0.3 m/s faster than asked (floor turbulence), brake upward.
 
 Ideas from agents/planner.py (vDEMO), written anew here: log-odds with free-space carving, frontiers at the edge of
@@ -129,6 +132,7 @@ OPEN_ALT_GOAL = 2.2       # ... this high beside the survivor: from OPEN_ALT the
 CEIL_DOWN = 0.4           # m/s down when the map has rock within 1.25 m above (ceiling effect reaches 0.8 m)
 LEAN_V, LEAN_CLEAR_M = 0.6, 2.0   # a blind climb drifts sideways to open space: the LiDAR then maps the way up
 CLOSE_M, CLOSE_DR, CLOSE_CLIMB_V, CLOSE_HOLD_S = 2.0, 0.3, 0.5, 1.0   # rock closing in while we climb: slow
+CLOSE_VXY = 1.0          # ... armed only below this ground speed (faster, the closing rock is a wall we pass)
 CLOSE_STOP_M = 1.3        # ... and with it this close, stop climbing (0.5 m/s was still sucked up to 1.1)
 VZ_BLIND = 0.3            # m/s up while the space above is not mapped free (the LiDAR cannot see up there)
 
@@ -166,6 +170,7 @@ GLOBAL_PAD_M = 4.0        # whole-map return plan: crop the map to the breadcrum
 GLOBAL_CENTRE_W = 2.0     # its cost x (1 + GLOBAL_CENTRE_W / clearance in voxels): keep to the middle
 TRACK_FAR_M, TRACK_W = 2.0, 0.3   # ... and x (1 + TRACK_W per m beyond TRACK_FAR_M from our track): the map is
                           # surest where we flew
+TIGHT_CLEAR_V, TIGHT_X = 3.0, 1.8   # paths: clearance (voxels) below which we fly slowly (rock within ~1.2 m) costs x
 SMOOTH_CLEAR_V = 2.0      # straightened legs keep this clearance (voxels, ~1 m) unless the raw path has less
 SMOOTH_LOOK = 6           # straightening: stop extending a leg after this many failed points in a row
 
@@ -305,11 +310,11 @@ class Window:
         n = int(np.prod(shape))
         pas = self.pas.reshape(-1).copy()
         cost = (1.0 + CENTRE_W / np.maximum(self.clear, 1.0)).reshape(-1) * RES   # a little toward the middle
-        g = np.full(n, np.inf)
-        par = np.full(n, -1, np.int64)
+        tcost = cost * np.where(self.clear < TIGHT_CLEAR_V, TIGHT_X, 1.0).reshape(-1)   # the time it takes there
         s = self.index(start_p)
+        self.par_t = None
         if s is None:
-            self.g, self.par = g.reshape(shape), par
+            self.g, self.par = np.full(n, np.inf).reshape(shape), np.full(n, -1, np.int64)
             return
         st = int(np.ravel_multi_index(tuple(s), shape))
         # The drone itself may sit too close to rock to be "passable": let it start from there.
@@ -320,32 +325,42 @@ class Window:
                 pas[v] = True
         strides = np.array([shape[1] * shape[2], shape[2], 1])
         offs = [int(d @ strides) for d in NB6]
-        g[st] = 0.0
-        heap = [(0.0, st)]
-        k = 0
-        while heap and k < budget:
-            d0, u = heapq.heappop(heap)
-            if d0 > g[u]:
-                continue
-            k += 1
-            for o in offs:
-                v = u + o
-                if pas[v]:
-                    nd = d0 + cost[v]
-                    if nd < g[v]:
-                        g[v] = nd
-                        par[v] = u
-                        heapq.heappush(heap, (nd, v))
+
+        def run(cost):
+            g = np.full(n, np.inf)
+            par = np.full(n, -1, np.int64)
+            g[st] = 0.0
+            heap = [(0.0, st)]
+            k = 0
+            while heap and k < budget:
+                d0, u = heapq.heappop(heap)
+                if d0 > g[u]:
+                    continue
+                k += 1
+                for o in offs:
+                    v = u + o
+                    if pas[v]:
+                        nd = d0 + cost[v]
+                        if nd < g[v]:
+                            g[v] = nd
+                            par[v] = u
+                            heapq.heappush(heap, (nd, v))
+            return g, par
+        g, par = run(cost)
         self.g, self.par = g.reshape(shape), par
+        self.st, self.par_t = st, (run(tcost)[1] if getattr(self, "timed", False) else None)
 
     def path_to(self, idx):
         shape = self.size
-        v = int(np.ravel_multi_index(tuple(idx), shape))
-        out = []
-        while v >= 0:
-            out.append(np.unravel_index(v, shape))
-            v = int(self.par[v])
-        return self.centres(np.array(out[::-1]))
+        v0 = int(np.ravel_multi_index(tuple(idx), shape))
+        for par in ([self.par_t] if self.par_t is not None else []) + [self.par]:
+            v, out = v0, []
+            while v >= 0 and len(out) <= len(par):
+                out.append(v)
+                v = int(par[v])
+            if out[-1] == getattr(self, "st", out[-1]) or par is self.par:   # the time chain reaches us, else v74's
+                break
+        return self.centres(np.array(np.unravel_index(np.array(out[::-1]), shape)).T)
 
     def line_free(self, a, b):
         n = int(np.linalg.norm(b - a) / (RES * 0.5)) + 1
@@ -596,6 +611,7 @@ class Team1Agent(Agent):
 
     def _plan(self, obs, pos):
         win = Window(self.map, pos, self.box)
+        win.timed = abs(self.terr - 20.0) < 0.01   # paths kept off rock only with the 20 m target error (v79b, tested)
         win.dijkstra(pos)
         self.win = win
         if self.phase == "back":
@@ -1269,7 +1285,7 @@ class Team1Agent(Agent):
                 and not any(self.map.value(pos + [0, 0, h]) >= OCC_T for h in np.arange(1.0, OPEN_H + 0.1, 0.5)):
             v[2] = max(v[2], OPEN_VZ if rd < open_alt - 0.4 else 0.0)   # open above: stay up
         self.near_hist = [h for h in self.near_hist if h[0] >= obs.t - 0.55] + [(obs.t, near)]
-        if self.phase != "home" and v[2] > CLOSE_CLIMB_V and near < CLOSE_M \
+        if self.phase != "home" and v[2] > CLOSE_CLIMB_V and near < CLOSE_M and self.vxy < CLOSE_VXY \
                 and self.near_hist[0][0] <= obs.t - 0.45 and self.near_hist[0][1] - near > CLOSE_DR:
             self.close_until = obs.t + CLOSE_HOLD_S
         if self.phase != "home" and obs.t < self.close_until:
