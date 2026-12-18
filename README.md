@@ -1,3 +1,127 @@
+# Team1 제출물 (동굴 구조 드론, `rescue_easy`)
+
+이 저장소는 교수님 시뮬레이터(아래 "Cave Drone Sim" 이하 원본 README)에 Team1 에이전트와 보고서를 더한 것입니다. 시뮬레이터(`cavesim/`, `viewer/`, `maps/`)와 기본 에이전트는 원본에서 바꾸지 않았습니다.
+
+| 과제 | 에이전트 | 보고서 | 결과 요약 |
+|---|---|---|---|
+| **1. 경유점 PID** (0–1단계) | [`agents/team1_pid.py`](agents/team1_pid.py) + 경로 [`agents/team1_pid_route.json`](agents/team1_pid_route.json) | [`report/pid/중간보고서.md`](report/pid/중간보고서.md) | 녹화한 경로를 PID로 따라가 생존자 구조 후 귀환·착륙 (아래 표) |
+| **2. SLAM 텀 프로젝트** (2–7단계) | [`agents/team1.py`](agents/team1.py) (최종 v86) | [`report/slam/보고서.md`](report/slam/보고서.md) | 97 비행 실패 0. 오차 0 중앙값 307.2 s, 오차 20 중앙값 315.8 s |
+
+### 읽는 순서
+
+1. 이 절(제출물 요약, 실행 방법, 파일 트리)
+2. SLAM: [`report/slam/보고서.md`](report/slam/보고서.md) → 코드 [`agents/team1.py`](agents/team1.py) (맨 위 docstring에 구조 요약)
+3. PID: [`report/pid/중간보고서.md`](report/pid/중간보고서.md) → 코드 [`agents/team1_pid.py`](agents/team1_pid.py)
+4. 더 자세한 근거가 필요하면 [`docs/slam_개발기록/README.md`](docs/slam_개발기록/README.md) (버전별 결과 표와 문서 목록)
+
+### 설치 (처음 한 번)
+
+원본 README [1. 설치](#1-설치-처음-한-번)와 같습니다. Miniforge Prompt에서:
+
+```
+git clone https://github.com/namkyunghyun/cave_drone_team.git C:\work\cave_drone_team
+cd /d C:\work\cave_drone_team
+setup_windows.bat
+```
+
+(macOS/Linux는 `setup_unix.sh`.) 폴더 경로에 한글이 없어야 합니다. 에이전트가 쓰는 라이브러리는 numpy, scipy, `cavesim.api`뿐이며 모두 `environment.yml`에 있습니다.
+
+### 실행
+
+```
+conda activate cave-drone
+
+:: SLAM 에이전트 (제출본, 2–7단계)
+python -m cavesim.run --agent agents.team1 --map rescue_easy --drones 1 --lidar lite --seed 0
+python -m cavesim.run --agent agents.team1 --map rescue_easy --drones 1 --lidar lite --seed 0 --target-error 20
+
+:: PID 에이전트 (1단계, 녹화 경로 agents/team1_pid_route.json을 자동으로 읽음)
+python -m cavesim.run --agent agents.team1_pid --map rescue_easy --drones 1 --lidar lite --seed 0
+```
+
+- 뷰어 없이 결과만 보려면 끝에 `--headless`를 붙입니다. 끝나면 `"success": true`와 `"lap_time_s"`가 출력됩니다.
+- 시드는 `--seed N`으로 바꿉니다. 같은 코드와 시드는 같은 결과를 냅니다.
+- PID 에이전트는 매 틱을 `runs/pid_log.csv`에 기록합니다(보고서 그림의 재료).
+- SLAM 에이전트의 전용 뷰어(`viewer_team1/`)와 표준 뷰어를 한 비행에 같이 띄우려면 `python runs/slam/show.py <시드> [20]`.
+- SLAM 시험 기록(0.1 s 비행 csv + 결과 json)을 남기려면 `python runs/slam/run_slam.py <시드> 0 <태그>` (오차 20은 환경 변수 `SLAM_TERR=20`).
+
+### SLAM 에이전트 결과 (v86, 윈도우 PC)
+
+| 조건 | 비행 | 성공 | 중앙값 (s) | 최대 (s) | 400 s 초과 | 가장 센 충돌 (m/s, 2.0이면 파손) |
+|---|---|---|---|---|---|---|
+| 교수님 시드 0–9, 오차 0 | 10 | 10/10 | 308.4 | 322.4 | 0 | 1.33 |
+| 교수님 시드 0–9, 오차 20 | 10 | 10/10 | 310.1 | 322.6 | 0 | 0.97 |
+| 오차 0 전체 | 45 | 45/45 | 307.2 | 363.4 | 0 | 1.33 |
+| 오차 20 전체 | 52 | 52/52 | 315.8 | 412.6 | 2 | 1.23 |
+
+시드별 표, 설계, 실패 사례 분석은 [SLAM 보고서](report/slam/보고서.md)에 있습니다.
+
+### PID 에이전트 결과
+
+녹화한 경로(경유점 402개)를 따라 생존자까지 가서 구조하고, 같은 경로를 거꾸로 되짚어 돌아와 GPS로 착륙합니다. 2026-12-18에 이 저장소 그대로 다시 돌려 확인한 결과입니다(오차 0, 뷰어 없이).
+
+| 시드 | 성공 | 구조 시각 (s) | 랩 타임 (s) | 충돌 횟수 | 가장 센 충돌 (m/s) |
+|---|---|---|---|---|---|
+| 0 | ✅ | 317.4 | 635.5 | 4 | 0.95 |
+| 1 | ✅ | 325.2 | 641.0 | 4 | 0.95 |
+| 2 | ✅ | 290.9 | 633.3 | 5 | 1.42 |
+| 3 | ✅ | 405.8 | 877.4 | 11 | 1.06 |
+| 4 | ✅ | 328.8 | 647.8 | 2 | 0.63 |
+
+5/5 왕복 성공, 파손·코스 이탈·배터리 소진 0. 보고서에 적힌 값과 같습니다.
+
+### 파일 트리
+
+`★` = Team1 제출물, `+` = Team1이 더한 보조 자료, 표시 없음 = 교수님 원본(바꾸지 않음).
+
+```
+cave_drone_team/
+├── README.md                     + 이 안내(위) + 원본 README(아래)
+├── agents/
+│   ├── team1.py                  ★ SLAM 에이전트 (최종 v86, 단일 파일)
+│   ├── team1_pid.py              ★ PID 경유점 추종 에이전트
+│   ├── team1_pid_route.json      ★ PID가 따라가는 녹화 경로 (경유점 402개)
+│   ├── planner.py                  데모 에이전트 vDEMO (읽기만, 복사하지 않음)
+│   ├── explorer.py, template.py, manual.py, waypoints.py, pid_follower.py, lio.py
+│   └── __init__.py
+├── report/
+│   ├── slam/
+│   │   └── 보고서.md              ★ SLAM 최종 보고서 (설계, 실패 사례 A–I, 시드별 결과표 97 비행)
+│   └── pid/
+│       ├── 중간보고서.md          ★ PID 단계 보고서
+│       ├── figures/              + 보고서 그림 5개
+│       ├── results_seeds.csv     + 시드별 결과
+│       └── make_figures.py       + 그림 생성 스크립트
+├── docs/
+│   ├── student_guide.md            과제 가이드 (원본)
+│   ├── sensors.md                  센서 모델 (원본)
+│   ├── slam_개발기록/            + SLAM 버전별 개발 기록 40여 개 (v01–v86, 기각한 시도 포함)
+│   │   └── README.md             +   버전별 결과 표와 문서 목록
+│   └── team1_작업노트/           + 팀 내부 작업 노트 (PC 간 인수인계, 제출 결정 기록)
+├── experiments/
+│   └── pid_gains/                + PID 게인 실험 (스윕, KP 검증, 결과 그림과 보고서)
+├── runs/
+│   └── slam/                     + SLAM 시험 도구와 기록
+│       ├── run_slam.py           +   비행 1개 → 결과 json + 0.1 s 비행 기록 csv
+│       ├── suite.py              +   여러 비행을 동시에 돌리고 표로 정리
+│       ├── show.py               +   표준 뷰어 + 전용 뷰어로 한 비행 보기
+│       ├── *.py                  +   분석 스크립트 (구간별 시간, 손실, 갱도 등)
+│       ├── snapshots/            +   버전별 에이전트 사본 (team1_w86.py = 제출본과 docstring만 다름)
+│       ├── patches/              +   버전 사이 변경을 만드는 패치 스크립트
+│       ├── key_logs/             +   주요 실패 사례의 비행 기록 (gzip)
+│       └── <태그>_rescue_easy_s<시드>[_e20].json  + 모든 시험 결과 (w86 = 최종 v86)
+├── viewer_team1/                 + SLAM 전용 뷰어 (지도, 안전 구역, 경로 표시)
+├── cavesim/                        시뮬레이터 (원본, 수정하지 않음)
+├── viewer/                         표준 Three.js 뷰어 (원본)
+├── maps/                           맵 (원본; 정답 파일은 에이전트·시험 도구 모두 읽지 않음)
+├── drone_3d_model/, tests/         원본
+└── environment.yml, requirements.txt, setup_windows.bat, setup_unix.sh
+```
+
+에이전트는 `info`(공식 API)와 `obs`(센서)만 씁니다. `maps/`의 정답 파일, `cavesim/` 내부, 시험 기록은 실행 중에 읽지 않습니다.
+
+---
+
 # Cave Drone Sim
 
 GPS가 없는 동굴에서 드론 여러 대로 탐사하고, 목표물을 찾아 보고하고, 입구로 돌아오는 시뮬레이터입니다. DARPA SubT Challenge를 단순하게 줄인 형태입니다.

@@ -1,9 +1,9 @@
 """Report figures for agents/team1_pid.py (rescue_easy, lidar lite, seeds 0-4).
 
-    python report/make_figures.py
+    python report/pid/make_figures.py
 
-Inputs : report/results_seeds.csv, runs/pid_log_seed{N}.csv, agents/team1_pid_route.json
-Outputs: report/figures/*.png
+Inputs : report/pid/results_seeds.csv, runs/pid_log_seed{N}.csv, agents/team1_pid_route.json
+Outputs: report/pid/figures/*.png
 """
 import csv
 import json
@@ -14,8 +14,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "report" / "figures"
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / "report" / "pid" / "figures"
 OUT.mkdir(parents=True, exist_ok=True)
 
 # Palette (categorical slots in fixed order) and recessive inks
@@ -70,7 +70,7 @@ def shade(ax, log, label=False):
                     ha="center", va="bottom", fontsize=9, color=INK2)
 
 
-results = list(csv.DictReader(open(ROOT / "report" / "results_seeds.csv")))
+results = list(csv.DictReader(open(ROOT / "report" / "pid" / "results_seeds.csv")))
 seeds = [int(r["seed"]) for r in results]
 logs = {s: load_log(s) for s in seeds}
 

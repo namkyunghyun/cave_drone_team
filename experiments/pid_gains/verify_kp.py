@@ -2,7 +2,7 @@
 
     python experiments/pid_gains/verify_kp.py          (needs matplotlib)
 
-Baseline seeds 1, 2, 4 are the committed team1_pid results (report/results_seeds.csv in the main repo);
+Baseline seeds 1, 2, 4 are the committed team1_pid results (report/pid/results_seeds.csv);
 seeds 0 and 3 were re-run here as case B and matched them exactly.
 """
 import json

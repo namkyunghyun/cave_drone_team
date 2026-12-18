@@ -283,7 +283,7 @@ python summary_rand.py <tag>
 | 주요 사례 틱 기록(gzip) | `runs/slam/key_logs/` — v74 꼬리(7463, 70215 오차 20), v79 실패(s4 오차 20), v79b/v83 같은 시드, v83 악화 시드(1, 2 오차 20), v76 70215, v77 s1 등 18개 |
 | 대용량 로그 목록 | `runs/slam/large_logs_inventory.csv` (아래) |
 | 개발 기록 | `docs/slam_개발기록/` (버전 문서 전부, README 표, 전략 변천, 참고 연구, 맥북 설치) |
-| 보고서 | `docs/보고서_team1.md` |
+| 보고서 | `report/slam/보고서.md` (PID 중간보고서: `report/pid/중간보고서.md`) |
 | 가이드·API | `docs/student_guide.md`, `docs/sensors.md`, `cavesim/api.py`, `README.md` |
 | 인수인계 상세 | `CLAUDE.md` |
 
