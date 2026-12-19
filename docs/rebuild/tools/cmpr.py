@@ -37,7 +37,7 @@ for tag in [base] + tags:
     T = runs(tag)
     if not T:
         print(tag, "no runs"); continue
-    L = [j["lap_time_s"] for j in T.values()]
+    L = [j["lap_time_s"] for j in T.values() if j["lap_time_s"] is not None]
     fails = [k for k, j in T.items() if not j["success"]]
     hit = max(j["worst_hit_ms"][0] for j in T.values())
     pair = [(T[k]["lap_time_s"] - B[k]["lap_time_s"], k) for k in T if k in B and T[k]["success"] and B[k]["success"]]
@@ -57,5 +57,5 @@ if "--seeds" in sys.argv or True:
         row = k.replace("rescue_easy_", "").ljust(16)
         for t in [base] + tags:
             f = f"{t}_{k}.json"
-            row += ("%8.1f" % json.load(open(f))["lap_time_s"]) if os.path.exists(f) else "       -"
+            v = json.load(open(f))["lap_time_s"] if os.path.exists(f) else "-"; row += ("%8.1f" % v) if isinstance(v, float) else ("FAIL" if v is None else str(v)).rjust(8)
         print(row)
