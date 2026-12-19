@@ -4,11 +4,12 @@ Splits of 34 error-0 flights: first room median 27 s / best 21, fork to shaft 32
 far    height counts DZ_W times in the distance to the survivor only when it is near across (full within DZ_NEAR_M, once
        beyond DZ_FAR_M, linear between): 270 m away a 5 m higher crevice scored like 5 m of way, and the drone went up to
        the ceiling and back down.
+far200 the same between 150 and 200 m: with 90-180 the first room gained 5.6 s, but the fork (140 m across) lost 5 s.
 floor  far + high frontiers far from the survivor cost more (they are mostly ceiling).
 slant  the 0.3 m/s blind climb looked only straight above. When we move across at SLANT_V or more, what counts is the
        space we are about to fly through: mapped free there = climb at the normal speed. All rules after it
        (ceiling, suction, closing rock, pin) still apply.
-    python runs/slam/patches/r10_height_and_climb.py in.py out.py far|floor|slant [...]
+    python runs/slam/patches/r10_height_and_climb.py in.py out.py far|far200|floor|slant [...]
 """
 import sys
 
@@ -22,9 +23,9 @@ def rep(old, new):
     src = src.replace(old, new)
 
 
-if "far" in opts or "floor" in opts:
-    rep("DZ_W = 5.0 ", """DZ_NEAR_M, DZ_FAR_M = 90.0, 180.0   # m across: DZ_W counts in full nearer than the first, not at all past the second
-DZ_W = 5.0 """)
+if "far" in opts or "floor" in opts or "far200" in opts:
+    rep("DZ_W = 5.0 ", ("""DZ_NEAR_M, DZ_FAR_M = 90.0, 180.0   # m across: DZ_W counts in full nearer than the first, not at all past the second
+DZ_W = 5.0 """).replace("90.0, 180.0", "150.0, 200.0" if "far200" in opts else "90.0, 180.0"))
     rep("        return float(np.hypot(dxy, DZ_W * dz))\n", """        return float(np.hypot(dxy, (1.0 + (DZ_W - 1.0) * self._nearness(dxy)) * dz))
 
     def _nearness(self, dxy):
