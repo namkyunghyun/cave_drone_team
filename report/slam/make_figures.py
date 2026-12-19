@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 RUNS, HERE = ROOT / "runs" / "slam", Path(__file__).resolve().parent
 DATA = HERE / "figures_data.json"
+CRASH = HERE / "figures_crash.json"       # v69b, seed 1: the last 4 s before the frame broke
 TRACK_SEED = "61389"
 VERSIONS = [("v74", ("m74", "v72")), ("v86", ("mac84",)), ("mac95", ("mac89",))]
 
@@ -49,6 +50,8 @@ def extract():
                                        for r in rows if r["phase"] in ("enter", "explore")][::5]
     DATA.write_text(json.dumps(runs))
     print(len(runs), "seeds ->", DATA)
+    rows = list(csv.DictReader(open(RUNS / "v69b_viz_rescue_easy_s1.csv")))[-40:]
+    CRASH.write_text(json.dumps({k: [float(r[k]) for r in rows] for k in ("t", "near_m", "vz", "vz_meas")}))
 
 
 def draw():
@@ -120,6 +123,23 @@ def draw():
     ax.tick_params(length=0)
     ax.legend(frameon=False, ncol=4, loc="lower left", bbox_to_anchor=(0, 1.0))
     fig.savefig(out / "3_phase_time.png", dpi=170, bbox_inches="tight")
+    # 4. the crash against the unseen ceiling: rock closing in, climb running away
+    c = json.loads(CRASH.read_text())
+    fig, (a, b) = plt.subplots(2, 1, figsize=(9, 5), sharex=True, gridspec_kw={"hspace": 0.35})
+    a.plot(c["t"], c["near_m"], color="#257de0", lw=2)
+    a.set_title("가장 가까운 바위까지 거리 (m)", loc="left", fontsize=11)
+    a.set_ylim(0, 3)
+    b.plot(c["t"], c["vz"], color="#6b6b6b", lw=2, label="명령한 상승 속도")
+    b.plot(c["t"], c["vz_meas"], color="#f47230", lw=2, label="측정한 상승 속도")
+    b.set_title("상승 속도 (m/s)", loc="left", fontsize=11)
+    b.set_xlabel("비행 시각 (s)")
+    b.legend(frameon=False, loc="lower left")
+    for q in (a, b):
+        q.axvline(126.3, color=ink, lw=1, ls=(0, (4, 3)))
+        q.grid(axis="y", color=grid, lw=0.8)
+        q.tick_params(length=0)
+    a.text(126.27, 2.75, "충돌 2.02 m/s, 기체 파손", ha="right", fontsize=10)
+    fig.savefig(out / "4_ceiling_crash.png", dpi=170, bbox_inches="tight")
     for v in col:
         L = [r[v]["lap"] for r in runs.values()]
         print(v, n, "mean", round(st.mean(L), 1), "med", round(st.median(L), 1), "max", max(L), ">350", sum(x > 350 for x in L),
