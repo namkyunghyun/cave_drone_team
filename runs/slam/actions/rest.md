@@ -1,4 +1,4 @@
-# r32 GitHub Actions 결과: 278 / 325개
+# r32 GitHub Actions 결과: 299 / 325개
 
 | 비행 | 성공 | 랩 타임 (s) | 가장 센 충돌 (m/s) | 에이전트 오류 | 비고 |
 |---|---|---|---|---|---|
@@ -16,7 +16,9 @@
 | rescue_easy_s35125_e20 | O | 322.3 | 1.01 | 0 |  |
 | rescue_easy_s12076 | O | 292.6 | 0.99 | 0 |  |
 | rescue_easy_s62026 | O | 303.1 | 0.99 | 0 |  |
+| rescue_easy_s24017 | O | 290.8 | 0.98 | 0 |  |
 | rescue_easy_s58905_e20 | O | 285.3 | 0.96 | 0 |  |
+| rescue_easy_s10813_e20 | O | 303.7 | 0.95 | 0 |  |
 | rescue_easy_s3972 | O | 296.4 | 0.95 | 0 |  |
 | rescue_easy_s47719_e20 | O | 302.2 | 0.92 | 0 |  |
 | rescue_easy_s72860 | O | 287.0 | 0.92 | 0 |  |
@@ -49,6 +51,7 @@
 | rescue_easy_s58333 | O | 280.8 | 0.82 | 0 |  |
 | rescue_easy_s73464 | O | 282.3 | 0.82 | 0 |  |
 | rescue_easy_s24596_e20 | O | 314.9 | 0.81 | 0 |  |
+| rescue_easy_s48006_e20 | O | 288.9 | 0.81 | 0 |  |
 | rescue_easy_s50241_e20 | O | 300.4 | 0.81 | 0 |  |
 | rescue_easy_s2569 | O | 294.5 | 0.8 | 0 |  |
 | rescue_easy_s48006 | O | 289.2 | 0.8 | 0 |  |
@@ -56,11 +59,13 @@
 | rescue_easy_s85255 | O | 279.2 | 0.8 | 0 |  |
 | rescue_easy_s99771 | O | 285.5 | 0.8 | 0 |  |
 | rescue_easy_s33021_e20 | O | 338.2 | 0.79 | 0 |  |
+| rescue_easy_s3972_e20 | O | 301.1 | 0.79 | 0 |  |
 | rescue_easy_s40754 | O | 297.8 | 0.79 | 0 |  |
 | rescue_easy_s66585 | O | 293.3 | 0.79 | 0 |  |
 | rescue_easy_s80832 | O | 278.5 | 0.79 | 0 |  |
 | rescue_easy_s91802 | O | 282.1 | 0.79 | 0 |  |
 | rescue_easy_s3558 | O | 282.2 | 0.78 | 0 |  |
+| rescue_easy_s49267_e20 | O | 303.8 | 0.78 | 0 |  |
 | rescue_easy_s53150_e20 | O | 291.7 | 0.78 | 0 |  |
 | rescue_easy_s96589 | O | 288.9 | 0.78 | 0 |  |
 | rescue_easy_s4463 | O | 298.5 | 0.77 | 0 |  |
@@ -80,6 +85,7 @@
 | rescue_easy_s87973 | O | 289.3 | 0.73 | 0 |  |
 | rescue_easy_s12076_e20 | O | 296.7 | 0.72 | 0 |  |
 | rescue_easy_s34748 | O | 297.0 | 0.72 | 0 |  |
+| rescue_easy_s37351_e20 | O | 288.6 | 0.72 | 0 |  |
 | rescue_easy_s71293 | O | 287.0 | 0.72 | 0 |  |
 | rescue_easy_s75420 | O | 300.9 | 0.72 | 0 |  |
 | rescue_easy_s91894 | O | 287.6 | 0.72 | 0 |  |
@@ -87,6 +93,7 @@
 | rescue_easy_s26287 | O | 278.7 | 0.71 | 0 |  |
 | rescue_easy_s27376_e20 | O | 305.6 | 0.71 | 0 |  |
 | rescue_easy_s30873_e20 | O | 288.8 | 0.71 | 0 |  |
+| rescue_easy_s39591 | O | 294.7 | 0.71 | 0 |  |
 | rescue_easy_s73464_e20 | O | 283.7 | 0.71 | 0 |  |
 | rescue_easy_s76997 | O | 289.2 | 0.71 | 0 |  |
 | rescue_easy_s24245_e20 | O | 290.4 | 0.7 | 0 |  |
@@ -102,7 +109,9 @@
 | rescue_easy_s6122_e20 | O | 306.2 | 0.69 | 0 |  |
 | rescue_easy_s63517 | O | 290.1 | 0.69 | 0 |  |
 | rescue_easy_s76313 | O | 298.4 | 0.69 | 0 |  |
+| rescue_easy_s92275 | O | 287.7 | 0.69 | 0 |  |
 | rescue_easy_s41873 | O | 286.0 | 0.68 | 0 |  |
+| rescue_easy_s60090_e20 | O | 315.7 | 0.68 | 0 |  |
 | rescue_easy_s6766 | O | 286.0 | 0.68 | 0 |  |
 | rescue_easy_s72207 | O | 282.6 | 0.68 | 0 |  |
 | rescue_easy_s96767 | O | 284.9 | 0.68 | 0 |  |
@@ -114,6 +123,7 @@
 | rescue_easy_s79784_e20 | O | 352.1 | 0.66 | 0 |  |
 | rescue_easy_s80923 | O | 282.6 | 0.66 | 0 |  |
 | rescue_easy_s91215 | O | 290.2 | 0.66 | 0 |  |
+| rescue_easy_s19065_e20 | O | 302.3 | 0.65 | 0 |  |
 | rescue_easy_s41550_e20 | O | 330.4 | 0.65 | 0 |  |
 | rescue_easy_s59677_e20 | O | 301.5 | 0.65 | 0 |  |
 | rescue_easy_s70840 | O | 297.6 | 0.65 | 0 |  |
@@ -129,6 +139,7 @@
 | rescue_easy_s50300_e20 | O | 331.3 | 0.64 | 0 |  |
 | rescue_easy_s15512_e20 | O | 301.0 | 0.63 | 0 |  |
 | rescue_easy_s16773 | O | 288.3 | 0.63 | 0 |  |
+| rescue_easy_s32396 | O | 282.8 | 0.63 | 0 |  |
 | rescue_easy_s41512 | O | 288.6 | 0.63 | 0 |  |
 | rescue_easy_s41512_e20 | O | 300.5 | 0.63 | 0 |  |
 | rescue_easy_s58333_e20 | O | 286.2 | 0.63 | 0 |  |
@@ -148,6 +159,7 @@
 | rescue_easy_s6766_e20 | O | 345.2 | 0.6 | 0 |  |
 | rescue_easy_s84143 | O | 287.4 | 0.6 | 0 |  |
 | rescue_easy_s87810 | O | 285.1 | 0.6 | 0 |  |
+| rescue_easy_s92857 | O | 287.1 | 0.6 | 0 |  |
 | rescue_easy_s21529 | O | 288.1 | 0.59 | 0 |  |
 | rescue_easy_s39787_e20 | O | 301.8 | 0.59 | 0 |  |
 | rescue_easy_s60090 | O | 286.6 | 0.59 | 0 |  |
@@ -174,12 +186,14 @@
 | rescue_easy_s13655_e20 | O | 299.5 | 0.54 | 0 |  |
 | rescue_easy_s18578_e20 | O | 330.9 | 0.54 | 0 |  |
 | rescue_easy_s18807_e20 | O | 307.1 | 0.54 | 0 |  |
+| rescue_easy_s23555_e20 | O | 302.9 | 0.54 | 0 |  |
 | rescue_easy_s31870 | O | 285.9 | 0.54 | 0 |  |
 | rescue_easy_s32396_e20 | O | 289.8 | 0.54 | 0 |  |
 | rescue_easy_s61869 | O | 288.2 | 0.54 | 0 |  |
 | rescue_easy_s22914_e20 | O | 288.8 | 0.53 | 0 |  |
 | rescue_easy_s37351 | O | 283.1 | 0.53 | 0 |  |
 | rescue_easy_s50241 | O | 290.9 | 0.53 | 0 |  |
+| rescue_easy_s62336_e20 | O | 289.2 | 0.53 | 0 |  |
 | rescue_easy_s63227 | O | 291.4 | 0.53 | 0 |  |
 | rescue_easy_s64780_e20 | O | 311.5 | 0.53 | 0 |  |
 | rescue_easy_s88886_e20 | O | 298.9 | 0.53 | 0 |  |
@@ -187,6 +201,7 @@
 | rescue_easy_s62499 | O | 287.9 | 0.52 | 0 |  |
 | rescue_easy_s72813_e20 | O | 306.0 | 0.52 | 0 |  |
 | rescue_easy_s31016_e20 | O | 308.8 | 0.51 | 0 |  |
+| rescue_easy_s93585 | O | 285.7 | 0.51 | 0 |  |
 | rescue_easy_s98009_e20 | O | 311.9 | 0.51 | 0 |  |
 | rescue_easy_s14586_e20 | O | 296.0 | 0.5 | 0 |  |
 | rescue_easy_s4463_e20 | O | 329.9 | 0.5 | 0 |  |
@@ -198,7 +213,9 @@
 | rescue_easy_s62596 | O | 286.2 | 0.49 | 0 |  |
 | rescue_easy_s96357_e20 | O | 282.6 | 0.49 | 0 |  |
 | rescue_easy_s97290 | O | 302.8 | 0.49 | 0 |  |
+| rescue_easy_s10156 | O | 280.2 | 0.48 | 0 |  |
 | rescue_easy_s17298 | O | 285.4 | 0.48 | 0 |  |
+| rescue_easy_s17298_e20 | O | 303.3 | 0.48 | 0 |  |
 | rescue_easy_s53150 | O | 312.2 | 0.48 | 0 |  |
 | rescue_easy_s79905 | O | 284.4 | 0.48 | 0 |  |
 | rescue_easy_s91082_e20 | O | 282.4 | 0.48 | 0 |  |
@@ -207,6 +224,7 @@
 | rescue_easy_s95572 | O | 286.4 | 0.47 | 0 |  |
 | rescue_easy_s95988_e20 | O | 304.7 | 0.47 | 0 |  |
 | rescue_easy_s5992 | O | 290.1 | 0.46 | 0 |  |
+| rescue_easy_s69077 | O | 287.6 | 0.46 | 0 |  |
 | rescue_easy_s71823 | O | 276.7 | 0.46 | 0 |  |
 | rescue_easy_s88789 | O | 285.9 | 0.46 | 0 |  |
 | rescue_easy_s98009 | O | 290.5 | 0.46 | 0 |  |
@@ -216,6 +234,7 @@
 | rescue_easy_s75015 | O | 286.8 | 0.45 | 0 |  |
 | rescue_easy_s2569_e20 | O | 306.3 | 0.44 | 0 |  |
 | rescue_easy_s31672 | O | 285.9 | 0.44 | 0 |  |
+| rescue_easy_s63227_e20 | O | 287.2 | 0.44 | 0 |  |
 | rescue_easy_s91082 | O | 293.6 | 0.44 | 0 |  |
 | rescue_easy_s19223_e20 | O | 319.6 | 0.42 | 0 |  |
 | rescue_easy_s23555 | O | 301.7 | 0.42 | 0 |  |
@@ -226,6 +245,7 @@
 | rescue_easy_s70200 | O | 291.5 | 0.41 | 0 |  |
 | rescue_easy_s87249_e20 | O | 290.6 | 0.41 | 0 |  |
 | rescue_easy_s24017_e20 | O | 293.2 | 0.4 | 0 |  |
+| rescue_easy_s3042 | O | 289.3 | 0.4 | 0 |  |
 | rescue_easy_s38398_e20 | O | 301.7 | 0.4 | 0 |  |
 | rescue_easy_s59013 | O | 283.8 | 0.4 | 0 |  |
 | rescue_easy_s67056_e20 | O | 291.2 | 0.4 | 0 |  |
@@ -275,22 +295,23 @@
 | rescue_easy_s72860_e20 | O | 323.3 | 0.0 | 0 |  |
 | rescue_easy_s75839_e20 | O | 303.6 | 0.0 | 0 |  |
 | rescue_easy_s76988 | O | 288.0 | 0.0 | 0 |  |
+| rescue_easy_s77814 | O | 293.9 | 0.0 | 0 |  |
 | rescue_easy_s80190 | O | 292.4 | 0.0 | 0 |  |
 | rescue_easy_s83438 | O | 279.2 | 0.0 | 0 |  |
 | rescue_easy_s96589_e20 | O | 292.5 | 0.0 | 0 |  |
 | rescue_easy_s96989 | O | 288.7 | 0.0 | 0 |  |
 | rescue_easy_s98281_e20 | O | 308.5 | 0.0 | 0 |  |
 
-서버 AMD EPYC 7763 64-Core Processor: 기존과 같음 15 / 38대
+서버 AMD EPYC 7763 64-Core Processor: 기존과 같음 19 / 42대
 
-서버 AMD EPYC 9V45 96-Core Processor: 기존과 같음 0 / 11대
+서버 AMD EPYC 9V45 96-Core Processor: 기존과 같음 0 / 15대
 
-서버 AMD EPYC 9V74 80-Core Processor: 기존과 같음 0 / 23대
+서버 AMD EPYC 9V74 80-Core Processor: 기존과 같음 0 / 30대
 
-서버 INTEL(R) XEON(R) PLATINUM 8573C: 기존과 같음 7 / 21대
+서버 INTEL(R) XEON(R) PLATINUM 8573C: 기존과 같음 10 / 24대
 
-서버 Intel(R) Xeon(R) 6973P-C: 기존과 같음 2 / 3대
+서버 Intel(R) Xeon(R) 6973P-C: 기존과 같음 3 / 4대
 
-서버 Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz: 기존과 같음 1 / 4대
+서버 Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz: 기존과 같음 2 / 5대
 
-못 돌린 비행: rescue_easy_s74091 rescue_easy_s39591 rescue_easy_s30732 rescue_easy_s3042 rescue_easy_s31870_e20 rescue_easy_s63227_e20 rescue_easy_s10614_e20 rescue_easy_s17298_e20 rescue_easy_s34033_e20 rescue_easy_s66433_e20 rescue_easy_s10156 rescue_easy_s26960 rescue_easy_s49267_e20 rescue_easy_s27535 rescue_easy_s21174_e20 rescue_easy_s32396 rescue_easy_s15506_e20 rescue_easy_s37351_e20 rescue_easy_s40545_e20 rescue_easy_s62336_e20 rescue_easy_s71293_e20 rescue_easy_s48006_e20 rescue_easy_s71284_e20 rescue_easy_s23555_e20 rescue_easy_s96767_e20 rescue_easy_s3972_e20 rescue_easy_s13410_e20 rescue_easy_s24017 rescue_easy_s41221_e20 rescue_easy_s39787 rescue_easy_s92857 rescue_easy_s5212_e20 rescue_easy_s92275 rescue_easy_s81806_e20 rescue_easy_s59013_e20 rescue_easy_s60090_e20 rescue_easy_s63812_e20 rescue_easy_s10813_e20 rescue_easy_s30157_e20 rescue_easy_s19065_e20 rescue_easy_s68258 rescue_easy_s69077 rescue_easy_s69921 rescue_easy_s77814 rescue_easy_s82752 rescue_easy_s93585 rescue_easy_s98281
+못 돌린 비행: rescue_easy_s74091 rescue_easy_s30732 rescue_easy_s31870_e20 rescue_easy_s10614_e20 rescue_easy_s34033_e20 rescue_easy_s66433_e20 rescue_easy_s26960 rescue_easy_s27535 rescue_easy_s21174_e20 rescue_easy_s15506_e20 rescue_easy_s40545_e20 rescue_easy_s71293_e20 rescue_easy_s71284_e20 rescue_easy_s96767_e20 rescue_easy_s13410_e20 rescue_easy_s41221_e20 rescue_easy_s39787 rescue_easy_s5212_e20 rescue_easy_s81806_e20 rescue_easy_s59013_e20 rescue_easy_s63812_e20 rescue_easy_s30157_e20 rescue_easy_s68258 rescue_easy_s69921 rescue_easy_s82752 rescue_easy_s98281
