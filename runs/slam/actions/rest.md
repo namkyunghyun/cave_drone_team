@@ -1,4 +1,4 @@
-# r32 GitHub Actions 결과: 312 / 325개
+# r32 GitHub Actions 결과: 317 / 325개
 
 | 비행 | 성공 | 랩 타임 (s) | 가장 센 충돌 (m/s) | 에이전트 오류 | 비고 |
 |---|---|---|---|---|---|
@@ -10,6 +10,7 @@
 | rescue_easy_s67056 | O | 289.8 | 1.08 | 0 |  |
 | rescue_easy_s35125 | O | 283.7 | 1.07 | 0 |  |
 | rescue_easy_s87973_e20 | O | 295.4 | 1.07 | 0 |  |
+| rescue_easy_s21174_e20 | O | 303.4 | 1.06 | 0 |  |
 | rescue_easy_s99771_e20 | O | 282.8 | 1.05 | 0 |  |
 | rescue_easy_s61752 | O | 297.1 | 1.02 | 0 |  |
 | rescue_easy_s24596 | O | 294.4 | 1.01 | 0 |  |
@@ -24,6 +25,7 @@
 | rescue_easy_s72860 | O | 287.0 | 0.92 | 0 |  |
 | rescue_easy_s87810_e20 | O | 297.7 | 0.92 | 0 |  |
 | rescue_easy_s95988 | O | 295.8 | 0.92 | 0 |  |
+| rescue_easy_s74091 | O | 297.7 | 0.9 | 0 |  |
 | rescue_easy_s22977 | O | 281.5 | 0.89 | 0 |  |
 | rescue_easy_s40545_e20 | O | 303.3 | 0.89 | 0 |  |
 | rescue_easy_s73387 | O | 273.5 | 0.89 | 0 |  |
@@ -141,6 +143,7 @@
 | rescue_easy_s31672_e20 | O | 299.6 | 0.64 | 0 |  |
 | rescue_easy_s3558_e20 | O | 294.2 | 0.64 | 0 |  |
 | rescue_easy_s50300_e20 | O | 331.3 | 0.64 | 0 |  |
+| rescue_easy_s15506_e20 | O | 290.0 | 0.63 | 0 |  |
 | rescue_easy_s15512_e20 | O | 301.0 | 0.63 | 0 |  |
 | rescue_easy_s16773 | O | 288.3 | 0.63 | 0 |  |
 | rescue_easy_s32396 | O | 282.8 | 0.63 | 0 |  |
@@ -202,9 +205,11 @@
 | rescue_easy_s62336_e20 | O | 289.2 | 0.53 | 0 |  |
 | rescue_easy_s63227 | O | 291.4 | 0.53 | 0 |  |
 | rescue_easy_s64780_e20 | O | 311.5 | 0.53 | 0 |  |
+| rescue_easy_s71293_e20 | O | 301.4 | 0.53 | 0 |  |
 | rescue_easy_s88886_e20 | O | 298.9 | 0.53 | 0 |  |
 | rescue_easy_s43429 | O | 278.1 | 0.52 | 0 |  |
 | rescue_easy_s62499 | O | 287.9 | 0.52 | 0 |  |
+| rescue_easy_s63812_e20 | O | 300.0 | 0.52 | 0 |  |
 | rescue_easy_s72813_e20 | O | 306.0 | 0.52 | 0 |  |
 | rescue_easy_s81806_e20 | O | 285.0 | 0.52 | 0 |  |
 | rescue_easy_s96767_e20 | O | 289.9 | 0.52 | 0 |  |
@@ -315,16 +320,16 @@
 | rescue_easy_s96989 | O | 288.7 | 0.0 | 0 |  |
 | rescue_easy_s98281_e20 | O | 308.5 | 0.0 | 0 |  |
 
-서버 AMD EPYC 7763 64-Core Processor: 기존과 같음 27 / 50대
+서버 AMD EPYC 7763 64-Core Processor: 기존과 같음 30 / 53대
 
-서버 AMD EPYC 9V45 96-Core Processor: 기존과 같음 0 / 20대
+서버 AMD EPYC 9V45 96-Core Processor: 기존과 같음 0 / 26대
 
-서버 AMD EPYC 9V74 80-Core Processor: 기존과 같음 0 / 35대
+서버 AMD EPYC 9V74 80-Core Processor: 기존과 같음 0 / 37대
 
-서버 INTEL(R) XEON(R) PLATINUM 8573C: 기존과 같음 10 / 24대
+서버 INTEL(R) XEON(R) PLATINUM 8573C: 기존과 같음 11 / 25대
 
-서버 Intel(R) Xeon(R) 6973P-C: 기존과 같음 4 / 5대
+서버 Intel(R) Xeon(R) 6973P-C: 기존과 같음 5 / 6대
 
 서버 Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz: 기존과 같음 3 / 6대
 
-못 돌린 비행: rescue_easy_s74091 rescue_easy_s30732 rescue_easy_s66433_e20 rescue_easy_s27535 rescue_easy_s21174_e20 rescue_easy_s15506_e20 rescue_easy_s71293_e20 rescue_easy_s71284_e20 rescue_easy_s41221_e20 rescue_easy_s59013_e20 rescue_easy_s63812_e20 rescue_easy_s30157_e20 rescue_easy_s98281
+못 돌린 비행: rescue_easy_s30732 rescue_easy_s66433_e20 rescue_easy_s27535 rescue_easy_s71284_e20 rescue_easy_s41221_e20 rescue_easy_s59013_e20 rescue_easy_s30157_e20 rescue_easy_s98281
