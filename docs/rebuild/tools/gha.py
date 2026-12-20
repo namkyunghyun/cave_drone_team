@@ -35,7 +35,7 @@ def same_machine(i):
 
 
 def run(i, n):
-    done = load(RUNS / "actions/rest"); items = [it for it in REST if stem(it) not in done][i::n]; OUT.mkdir(exist_ok=True)
+    done = load(RUNS / "actions/rest"); items = [it for it in REST if stem(it) not in done]; items = items[i::n] or items[i % len(items):][:1] if items else []; OUT.mkdir(exist_ok=True)
     print("맡은 비행", len(items))
     if not items or not same_machine(i): return
     fly(items)

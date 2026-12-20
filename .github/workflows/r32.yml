@@ -13,7 +13,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 350
     strategy: {fail-fast: false, matrix: {i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]}}
-    env: {SUITE_N: '2', ROUND: 'w25-1'}
+    env: {SUITE_N: '2', ROUND: 'w25b-1'}
     steps: &fly
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
@@ -40,7 +40,7 @@ jobs:
     needs: fly1
     if: always()
     runs-on: ubuntu-latest
-    env: {ROUND: 'w25-1'}
+    env: {ROUND: 'w25b-1'}
     steps: &save
       - uses: actions/checkout@v4
         with: {ref: r32-actions}
@@ -58,13 +58,13 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 350
     strategy: {fail-fast: false, matrix: {i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]}}
-    env: {SUITE_N: '2', ROUND: 'w25-2'}
+    env: {SUITE_N: '2', ROUND: 'w25b-2'}
     steps: *fly
   save2:
     needs: fly2
     if: always()
     runs-on: ubuntu-latest
-    env: {ROUND: 'w25-2'}
+    env: {ROUND: 'w25b-2'}
     steps: *save
   fly3:
     needs: save2
@@ -73,13 +73,13 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 350
     strategy: {fail-fast: false, matrix: {i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]}}
-    env: {SUITE_N: '2', ROUND: 'w25-3'}
+    env: {SUITE_N: '2', ROUND: 'w25b-3'}
     steps: *fly
   save3:
     needs: fly3
     if: always()
     runs-on: ubuntu-latest
-    env: {ROUND: 'w25-3'}
+    env: {ROUND: 'w25b-3'}
     steps: *save
   fly4:
     needs: save3
@@ -88,13 +88,13 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 350
     strategy: {fail-fast: false, matrix: {i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]}}
-    env: {SUITE_N: '2', ROUND: 'w25-4'}
+    env: {SUITE_N: '2', ROUND: 'w25b-4'}
     steps: *fly
   save4:
     needs: fly4
     if: always()
     runs-on: ubuntu-latest
-    env: {ROUND: 'w25-4'}
+    env: {ROUND: 'w25b-4'}
     steps: *save
   fly5:
     needs: save4
@@ -103,11 +103,11 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 350
     strategy: {fail-fast: false, matrix: {i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]}}
-    env: {SUITE_N: '2', ROUND: 'w25-5'}
+    env: {SUITE_N: '2', ROUND: 'w25b-5'}
     steps: *fly
   save5:
     needs: fly5
     if: always()
     runs-on: ubuntu-latest
-    env: {ROUND: 'w25-5'}
+    env: {ROUND: 'w25b-5'}
     steps: *save
