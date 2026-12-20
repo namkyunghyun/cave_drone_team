@@ -1,19 +1,19 @@
 # r32 남은 검증 325회를 윈도우 서버에서 나눠 돌린다. 기존 윈도우 결과를 그대로 재현한 서버만 비행하고,
-# 재현하지 못한 서버의 몫은 다음 차례에 다른 서버가 맡는다(3차까지).
+# 재현하지 못한 서버의 몫은 다음 차례에 다른 서버가 맡는다(5차까지). 기존 PC(Windows 11)와 같은 비행이 나온 것은 windows-2025뿐이었다(runs/slam/actions/env).
 name: r32-validation
 on:
   push:
     branches: [r32-actions]
     paths: ['.github/workflows/r32.yml', 'docs/rebuild/tools/gha.py']
 permissions: {contents: write}
-concurrency: r32-validation
+concurrency: r32-validation-2025
 jobs:
   fly1:
     name: fly1 ${{ matrix.i }}
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 350
     strategy: {fail-fast: false, matrix: {i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]}}
-    env: {SUITE_N: '2', ROUND: '1'}
+    env: {SUITE_N: '2', ROUND: 'w25-1'}
     steps: &fly
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
@@ -30,6 +30,7 @@ jobs:
           $env:PATH = "C:\sim;C:\sim\Library\bin;C:\sim\Scripts;$env:PATH"
           $env:CPU_NAME = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
           $env:SLAM_HOST = "github-actions"
+          $env:OPENBLAS_CORETYPE = "Haswell"
           python -X utf8 docs/rebuild/tools/gha.py run ${{ matrix.i }} 20
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
@@ -39,7 +40,7 @@ jobs:
     needs: fly1
     if: always()
     runs-on: ubuntu-latest
-    env: {ROUND: '1'}
+    env: {ROUND: 'w25-1'}
     steps: &save
       - uses: actions/checkout@v4
         with: {ref: r32-actions}
@@ -54,29 +55,59 @@ jobs:
     needs: save1
     if: ${{ !cancelled() && needs.save1.result == 'success' }}
     name: fly2 ${{ matrix.i }}
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 350
     strategy: {fail-fast: false, matrix: {i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]}}
-    env: {SUITE_N: '2', ROUND: '2'}
+    env: {SUITE_N: '2', ROUND: 'w25-2'}
     steps: *fly
   save2:
     needs: fly2
     if: always()
     runs-on: ubuntu-latest
-    env: {ROUND: '2'}
+    env: {ROUND: 'w25-2'}
     steps: *save
   fly3:
     needs: save2
     if: ${{ !cancelled() && needs.save2.result == 'success' }}
     name: fly3 ${{ matrix.i }}
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 350
     strategy: {fail-fast: false, matrix: {i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]}}
-    env: {SUITE_N: '2', ROUND: '3'}
+    env: {SUITE_N: '2', ROUND: 'w25-3'}
     steps: *fly
   save3:
     needs: fly3
     if: always()
     runs-on: ubuntu-latest
-    env: {ROUND: '3'}
+    env: {ROUND: 'w25-3'}
+    steps: *save
+  fly4:
+    needs: save3
+    if: ${{ !cancelled() && needs.save3.result == 'success' }}
+    name: fly4 ${{ matrix.i }}
+    runs-on: windows-2025
+    timeout-minutes: 350
+    strategy: {fail-fast: false, matrix: {i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]}}
+    env: {SUITE_N: '2', ROUND: 'w25-4'}
+    steps: *fly
+  save4:
+    needs: fly4
+    if: always()
+    runs-on: ubuntu-latest
+    env: {ROUND: 'w25-4'}
+    steps: *save
+  fly5:
+    needs: save4
+    if: ${{ !cancelled() && needs.save4.result == 'success' }}
+    name: fly5 ${{ matrix.i }}
+    runs-on: windows-2025
+    timeout-minutes: 350
+    strategy: {fail-fast: false, matrix: {i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]}}
+    env: {SUITE_N: '2', ROUND: 'w25-5'}
+    steps: *fly
+  save5:
+    needs: fly5
+    if: always()
+    runs-on: ubuntu-latest
+    env: {ROUND: 'w25-5'}
     steps: *save
