@@ -1,0 +1,902 @@
+<!doctype html>
+<html lang="ko" data-register="blueprint">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"><title>r32 에이전트는 이렇게 날아갑니다</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Cpath d='M18 40V24l14-8 14 8v16l-14 8-14-8Z' fill='none' stroke='%23fbbf24' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%2338bdf8'/%3E%3C/svg%3E">
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style data-ve-kit>
+/* visual-explainer kit. The renderer inlines this file at <link rel="stylesheet" data-ve-kit>.
+   Tokens sit in :where(), so a page's own :root rules (topic motif, a named palette) always win.
+   A page picks its register with <html data-register="instrument|blueprint|paper|editorial">; Instrument is the default. */
+
+/* scale, shared by every register */
+:where(:root) {
+  color-scheme: light dark;
+  --t-label: .75rem; --t-small: .875rem; --t-body: 1rem; --t-lead: 1.25rem; --t-h2: 1.625rem; --t-h1: clamp(2.25rem, 5.5vw, 4rem);
+  --s-1: .25rem; --s-2: .5rem; --s-3: .75rem; --s-4: 1rem; --s-5: 1.5rem; --s-6: 2rem; --s-7: 3rem; --s-8: 4.5rem;
+  --r-1: 4px; --r-2: 10px;
+  --ease: cubic-bezier(.16,1,.3,1); --fast: 150ms; --med: 300ms; --slow: 500ms;
+}
+
+/* Instrument (default): Geist, near-black and amber; dark first */
+:where(:root) {
+  --bg: #0b0d0c; --surface: #121614; --border: #1f2522; --border-bright: #5e6662;
+  --text: #e6ebe8; --text-dim: #919d97; --accent: #f2a93b; --accent-dim: rgba(242,169,59,.14);
+  --ok: #6fcf97; --warn: #e8c547; --risk: #ef6f5c; --info: #6cb6e0;
+  --node-top: color-mix(in srgb, var(--text) 7%, var(--surface)); --lift: rgb(0 0 0 / .45); --halo: 32%;
+  --font-body: 'Geist', 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+  --font-display: var(--font-body); --display-weight: 600;
+  --stage: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--text) 13%, transparent) 1px, transparent 1.5px) 0 0 / 20px 20px;
+}
+@media (prefers-color-scheme: light) {
+  :where(:root) {
+    --bg: #f4f5f3; --surface: #ffffff; --border: #dfe3e0; --border-bright: #888e8b;
+    --text: #121614; --text-dim: #545e59; --accent: #955700; --accent-dim: rgba(149,87,0,.12);
+    --ok: #1c7443; --warn: #7a5e00; --risk: #b0341e; --info: #1a6890;
+    --node-top: var(--surface); --lift: rgb(18 22 20 / .12); --halo: 22%;
+  }
+}
+
+/* Blueprint: IBM Plex, blue-black, a 24px line grid on the stage, r-1 everywhere; dark first */
+:where(:root[data-register="blueprint"]) {
+  --bg: #0d1520; --surface: #132031; --border: #22324a; --border-bright: #596b87;
+  --text: #e3ecf5; --text-dim: #92a6bb; --accent: #ffb547; --accent-dim: rgba(255,181,71,.14);
+  --ok: #6fd3a0; --warn: #e8d36a; --risk: #ff7b6b; --info: #7cc0f0;
+  --font-body: 'IBM Plex Sans', 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --r-2: 4px;
+  --stage: linear-gradient(color-mix(in srgb, var(--border) 55%, transparent) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, color-mix(in srgb, var(--border) 55%, transparent) 1px, transparent 1px) 0 0 / 24px 24px;
+}
+@media (prefers-color-scheme: light) {
+  :where(:root[data-register="blueprint"]) {
+    --bg: #f2f6fa; --surface: #ffffff; --border: #d6e0ea; --border-bright: #818f9e;
+    --text: #0f1a26; --text-dim: #4d6074; --accent: #a34700; --accent-dim: rgba(163,71,0,.12);
+    --ok: #1c7443; --warn: #776300; --risk: #b0341e; --info: #145f99;
+  }
+}
+
+/* Paper: Newsreader headings over Atkinson Hyperlegible, ink blue; light first */
+:where(:root[data-register="paper"]) {
+  --bg: #f7f7f4; --surface: #ffffff; --border: #e3e3dc; --border-bright: #8e8e8a;
+  --text: #17191c; --text-dim: #575c63; --accent: #2c4cd0; --accent-dim: rgba(44,76,208,.12);
+  --ok: #1d7443; --warn: #836000; --risk: #b3301d; --info: #1b6a94;
+  --node-top: var(--surface); --lift: rgb(18 22 20 / .12); --halo: 22%;
+  --font-body: 'Atkinson Hyperlegible Next', 'Segoe UI', sans-serif;
+  --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
+  --font-display: 'Newsreader', Georgia, serif; --display-weight: 500;
+}
+@media (prefers-color-scheme: dark) {
+  :where(:root[data-register="paper"]) {
+    --bg: #111316; --surface: #181b1f; --border: #262a30; --border-bright: #62676c;
+    --text: #e8e8e3; --text-dim: #9ba1a9; --accent: #93a6ff; --accent-dim: rgba(147,166,255,.14);
+    --ok: #6cc492; --warn: #e3b94d; --risk: #f0806b; --info: #6fb8dc;
+    --node-top: color-mix(in srgb, var(--text) 7%, var(--surface)); --lift: rgb(0 0 0 / .45); --halo: 32%;
+  }
+}
+
+/* Editorial: Instrument Serif display over Instrument Sans; light first */
+:where(:root[data-register="editorial"]) {
+  --bg: #fbfbf9; --surface: #f1f0ec; --border: #e2e0da; --border-bright: #8c8a85;
+  --text: #111111; --text-dim: #5a5853; --accent: #cc3418; --accent-dim: rgba(204,52,24,.12);
+  --ok: #1d7443; --warn: #836000; --risk: #a01d48; --info: #1b6a94;
+  --node-top: var(--surface); --lift: rgb(18 22 20 / .12); --halo: 22%;
+  --font-body: 'Instrument Sans', 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-display: 'Instrument Serif', Georgia, serif; --display-weight: 400;
+}
+@media (prefers-color-scheme: dark) {
+  :where(:root[data-register="editorial"]) {
+    --bg: #0f0f0f; --surface: #1a1a19; --border: #2b2a28; --border-bright: #696763;
+    --text: #f2f0eb; --text-dim: #a4a19b; --accent: #ff6e50; --accent-dim: rgba(255,110,80,.14);
+    --ok: #6cc492; --warn: #e3b94d; --risk: #f57fa2; --info: #7cb8e8;
+    --node-top: color-mix(in srgb, var(--text) 7%, var(--surface)); --lift: rgb(0 0 0 / .45); --halo: 32%;
+  }
+}
+
+/* base */
+html { font-size: 17px; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 400 var(--t-body)/1.6 var(--font-body); text-wrap: pretty; font-kerning: normal; font-synthesis: none; -webkit-font-smoothing: antialiased; }
+::selection { background: var(--accent-dim); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { max-width: 64rem; margin: 0 auto; padding: var(--s-8) var(--s-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-8); }
+section, figure, header { min-width: 0; }
+header { display: grid; gap: var(--s-4); }
+header + figure { margin-top: calc(var(--s-6) - var(--s-8)); }
+/* text-box trims to cap height and baseline, so gaps are measured from the letters, not the line box */
+h1, h2, .kpi .val { text-box: trim-both cap alphabetic; }
+h1 { font-size: var(--t-h1); line-height: 1.05; font-family: var(--font-display); font-weight: var(--display-weight); letter-spacing: -.035em; text-wrap: balance; max-width: 16ch; margin-bottom: var(--s-2); }
+h1 .num { color: var(--accent); font-variant-numeric: tabular-nums; }
+h2 { font-size: var(--t-h2); line-height: 1.2; font-family: var(--font-display); font-weight: var(--display-weight); letter-spacing: -.015em; text-wrap: balance; }
+/* section opener: hairline, mono label in columns 1–3, h2 in 4–12, on one baseline */
+.sec-head { display: grid; gap: var(--s-3) var(--s-5); align-items: baseline; border-top: 1px solid var(--border); padding-top: var(--s-5); margin-bottom: var(--s-6); }
+@media (min-width: 52rem) { .sec-head { grid-template-columns: 3fr 9fr; } }
+/* the other opener, a bare label above the h2, gets the same gaps, so the h2 never sits on the figure below */
+section > .ve-label:has(+ h2) { margin-bottom: var(--s-3); }
+section > h2 { margin-bottom: var(--s-6); }
+h3 { font-size: var(--t-body); line-height: 1.3; font-weight: 600; }
+.eyebrow { display: flex; align-items: center; gap: var(--s-2); font: 600 var(--t-label) var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.eyebrow::before { content: ''; width: 1.25rem; height: 2px; background: currentColor; }
+.ve-label { font: 500 var(--t-label) var(--font-mono); color: var(--text-dim); }
+.caps { text-transform: uppercase; letter-spacing: .08em; font-weight: 600; color: var(--text); }
+.lead { font-size: var(--t-lead); line-height: 1.5; color: var(--text-dim); max-width: 44ch; }
+.lead b { color: var(--text); font-weight: 600; }
+.meta { font: 500 var(--t-label) var(--font-mono); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.unit { font-size: .5em; font-weight: 500; color: var(--text-dim); letter-spacing: 0; }
+code { font: .875em var(--font-mono); font-variant-ligatures: none; }
+/* prose by element, at zero specificity so a page's own rules win: the measure on a section's own text (a card or a table sets
+   its own), code blocks, bare lists, and the gaps between a section's blocks (text to text closer than a block, the line after
+   an h3 closest). The opener keeps its own gaps, so h2 gets none. */
+:where(main, section:not(.sources)) > :where(p, ul, ol) { max-width: 65ch; }
+:where(pre) { font: 500 var(--t-small)/1.55 var(--font-mono); font-variant-ligatures: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-2); padding: var(--s-4); overflow-x: auto; }
+:where(pre) code { font: inherit; }
+:where(main :is(ul, ol):not([class])) { padding-left: 1.25rem; display: grid; gap: var(--s-2); }
+:where(section:not(.sources) > * + :not(h2)) { margin-top: var(--s-5); }
+:where(section:not(.sources) > :is(p, ul, ol) + :is(p, ul, ol)) { margin-top: var(--s-3); }
+:where(section:not(.sources) > h3 + *) { margin-top: var(--s-2); }
+
+/* section nav for 4+ sections: a sticky bar before <main>, aligned to its column; the links alone scroll sideways on a phone, and
+   kit.js marks the section in view */
+.ve-toc { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: var(--s-4); padding: 0 max(var(--s-5), (100% - 64rem) / 2 + var(--s-5)); background: var(--bg); border-bottom: 1px solid var(--border); }
+.ve-toc > div { display: flex; flex: 1; gap: var(--s-1); min-width: 0; padding: var(--s-2) 0; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.ve-toc > div::-webkit-scrollbar { display: none; }
+.ve-toc a { font: 500 var(--t-label) var(--font-mono); color: var(--text-dim); text-decoration: none; padding: var(--s-2); border-radius: var(--r-1); white-space: nowrap; }
+.ve-toc a:hover { color: var(--text); }
+.ve-toc a[aria-current] { color: var(--text); background: var(--accent-dim); }
+.ve-toc .pos { font: 500 var(--t-label) var(--font-mono); color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+:where(body:has(> .ve-toc) main > *, body:has(> .ve-toc) main [id]) { scroll-margin-top: 4rem; }
+/* a.sub links an h3 subsection: the top bar leaves it out (its section is marked instead); data-layout="side" turns the bar into a
+   left column on a wide screen, where subsections show indented */
+.ve-toc a.sub { display: none; }
+@media screen and (min-width: 72rem) {
+  body:has(> .ve-toc[data-layout="side"]) main { margin-left: max(16rem, (100% - 64rem) / 2); max-width: min(64rem, 100% - 16rem); }
+  .ve-toc[data-layout="side"] { position: fixed; inset: 0 auto 0 0; width: 14rem; flex-direction: column; align-items: stretch; gap: var(--s-3); padding: var(--s-8) var(--s-4); border-bottom: 0; overflow-y: auto; }
+  .ve-toc[data-layout="side"] > div { flex: none; flex-direction: column; gap: 0; padding: 0; overflow: visible; mask-image: none; }
+  .ve-toc[data-layout="side"] a { padding: var(--s-1) var(--s-2); white-space: normal; }
+  .ve-toc[data-layout="side"] a.sub { display: block; padding-left: calc(var(--s-2) + 1.2em); }
+  .ve-toc[data-layout="side"] .pos { order: -1; padding: 0 var(--s-2); }
+}
+
+/* figure: the stage is a faint dot grid, so nodes read as objects placed on it */
+.frame { background: var(--stage), var(--bg); border: 1px solid var(--border); border-radius: var(--r-2); padding: var(--s-5); overflow-x: auto; }
+figcaption { font-size: var(--t-body); color: var(--text-dim); margin-top: var(--s-3); max-width: 65ch; }
+.fig-n { font: 600 var(--t-label) var(--font-mono); color: var(--text); margin-right: var(--s-2); }
+
+/* diagram kit (references/diagrams.md) */
+/* min-width keeps 14-unit labels >= 12px as rendered; narrow screens scroll the frame instead. kit/render.mjs sets --ve-min for a viewBox wider than 816. */
+.ve-svg { width: 100%; min-width: var(--ve-min, 700px); height: auto; display: block; font: 500 17px var(--font-body); }
+.ve-n .sh { fill: url(#ve-node); stroke: var(--border-bright); stroke-width: 1.5; filter: drop-shadow(0 6px 14px var(--lift)); transition: stroke var(--fast) var(--ease), opacity var(--med) var(--ease); }
+.ve-n .lid { fill: var(--node-top); }
+.ve-n.is-key .sh { fill: color-mix(in srgb, var(--accent) 11%, var(--surface)); stroke: var(--accent); stroke-width: 2; filter: drop-shadow(0 0 16px color-mix(in srgb, var(--accent) var(--halo), transparent)); }
+.ve-n text { fill: var(--text); text-anchor: middle; dominant-baseline: central; font-weight: 600; }
+.ve-n .sub { fill: var(--text-dim); font: 500 14px var(--font-mono); }
+.ve-n .gl { fill: none; stroke: var(--text-dim); stroke-width: 1.5; stroke-linejoin: round; }
+.ve-n .ve-kind { fill: var(--text-dim); font: 600 14px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.ve-n.is-key .gl { stroke: var(--accent); }
+.ve-e { fill: none; stroke: var(--text-dim); stroke-width: 1.75; marker-end: url(#ve-ah); }
+.ve-e.is-hot { stroke: var(--accent); stroke-width: 2.75; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 55%, transparent)); }
+.ve-e.is-async { stroke-dasharray: 6 5; }
+.ve-el { fill: var(--text-dim); font: 500 14px var(--font-mono); text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
+.ve-el.l { text-anchor: end; } .ve-el.r { text-anchor: start; }
+/* a dashed boundary around a group, with a mono tag in its corner */
+.ve-bnd { fill: none; stroke: var(--border-bright); stroke-width: 1; stroke-dasharray: 6 5; }
+.ve-bnd-t { fill: var(--text-dim); font: 600 14px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+/* a plain mono label on a drawing (a note, a count); .key and .risk color it */
+.ve-tag { fill: var(--text-dim); font: 500 14px var(--font-mono); }
+.ve-tag.key { fill: var(--accent); } .ve-tag.risk { fill: var(--risk); }
+/* a slot in a queue or worker pool; .is-on fills it (.on is the stepper's) */
+.ve-slot { fill: var(--surface); stroke: var(--border-bright); stroke-width: 1.25; }
+.ve-slot.is-on { fill: var(--accent-dim); stroke: var(--accent); stroke-width: 1.75; }
+/* chart axes and ticks, and their labels */
+.ve-axis { fill: none; stroke: var(--border-bright); stroke-width: 1; }
+.ve-axis-t { fill: var(--text-dim); font: 500 14px var(--font-mono); text-anchor: middle; font-variant-numeric: tabular-nums; }
+/* <ve-flow> on a page: its labels stay at 12 px or more, and a small drawing grows no more than 1.3× (kit/flow.mjs sets both) */
+.ve-svg.ve-flow { min-width: var(--min); max-width: var(--max); }
+/* flags on <ve-flow> parts: new, gone (an arrow also gets ✕) */
+.ve-n.is-new .sh { stroke: var(--ok); stroke-dasharray: 6 4; }
+.ve-n.is-gone .sh { stroke: var(--risk); stroke-dasharray: 3 4; opacity: .7; }
+.ve-n.is-gone text { text-decoration: line-through; }
+.ve-e.is-new { stroke: var(--ok); }
+.ve-e.is-gone { stroke: var(--risk); stroke-dasharray: 3 4; }
+/* a walked machine (references/machines.md): a state that can still reach a broken rule, the shortest way there, and the state
+   that breaks it; later rules win, so the breaking state stays red on the path */
+.ve-n.is-may-break .sh { stroke: var(--warn); } .ve-n.is-may-break:not(.is-key) .sh { fill: color-mix(in srgb, var(--warn) 10%, var(--surface)); }
+/* in a stepper the path lights only on its last step, the full picture; elsewhere it is always lit. :where() keeps the
+   condition from adding specificity, so .is-breaks below still wins and the breaking state stays red */
+.ve-n.is-bug-path:not(:where(.ve-steps:not(.is-full) *)) .sh, .ve-e.is-bug-path:not(:where(.ve-steps:not(.is-full) *)) { stroke: var(--accent); }
+.ve-n.is-breaks .sh, .ve-steps .ve-n.is-breaks.now > .sh { stroke: var(--risk); stroke-width: 2.5; stroke-dasharray: 6 3; }
+.ve-x { fill: var(--risk); font: 600 16px var(--font-mono); text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--surface); stroke-width: 5px; }
+/* <ve-stack>: one bar split in proportion; labels under their segments */
+.ve-stack rect { fill: color-mix(in srgb, var(--text) 9%, var(--surface)); stroke: var(--border-bright); stroke-width: 1.5; }
+.ve-stack rect.hot { fill: var(--accent-dim); stroke: var(--accent); }
+.ve-stack text { fill: var(--text-dim); font: 500 14px var(--font-mono); text-anchor: middle; dominant-baseline: central; }
+
+/* numbered callouts and edge numbers (references/diagrams.md): .now fills the current one; .q keeps an edge number quiet until its step */
+.ve-co circle { fill: var(--surface); stroke: var(--accent); stroke-width: 1.75; }
+.ve-co text { fill: var(--accent); font: 600 14px var(--font-mono); text-anchor: middle; dominant-baseline: central; }
+.ve-co.now circle { fill: var(--accent); } .ve-co.now text { fill: var(--surface); }
+.ve-co.q circle { stroke: var(--border-bright); } .ve-co.q text { fill: var(--text-dim); }
+.ve-co.q.now circle { fill: var(--accent); stroke: var(--accent); } .ve-co.q.now text { fill: var(--surface); }
+
+/* dimension lines (references/diagrams.md) */
+.ve-dim path { fill: none; stroke-width: 1; } .ve-dim .ext { stroke: var(--border-bright); } .ve-dim .ln { stroke: var(--text-dim); }
+.ve-dim text { fill: var(--text); font: 500 14px var(--font-mono); text-anchor: middle; }
+.ve-dim.is-key .ln { stroke: var(--accent); } .ve-dim.is-key text { fill: var(--accent); }
+
+/* flow dots: they travel under the nodes, so a dot enters a box and leaves from the far side */
+[data-flow] { fill: none; stroke: none; }
+.ve-dots circle { fill: var(--text); }
+.ve-dots .hit { fill: var(--accent); filter: drop-shadow(0 0 4px var(--accent)); }
+.ve-steps:not(.is-full) .ve-dots { display: none; }
+
+/* linked highlighting: same data-ref lights up together */
+/* Dim shapes, never text below 4.5:1: unlit labels drop to --text-dim instead of fading. */
+.ve-ref { text-decoration: underline dotted var(--text-dim) 1px; text-underline-offset: .22em; border-radius: var(--r-1); transition: background var(--fast) var(--ease); }
+.ve-ref.is-lit { background: var(--accent-dim); text-decoration-color: var(--accent); }
+svg [data-ref] { transition: opacity var(--med) var(--ease); }
+svg.has-lit path[data-ref]:not(.is-lit), svg.has-lit g[data-ref]:not(.is-lit) .sh { opacity: .25; }
+svg.has-lit g[data-ref]:not(.is-lit) text, svg.has-lit text[data-ref]:not(.is-lit) { fill: var(--text-dim); }
+.ve-n.is-lit .sh { stroke: var(--accent); }
+.ve-e.is-lit { stroke: var(--accent); }
+.ve-el.is-lit { fill: var(--text); }
+.case.is-lit { border-color: var(--accent); }
+
+/* stepper / scene player */
+/* Future steps: shapes stay as a faint outline; their labels are hidden, not faded to an unreadable gray. */
+.ve-steps [data-s] { transition: opacity var(--slow) var(--ease), stroke-dashoffset var(--slow) var(--ease); }
+.ve-steps [data-s]:not(.on) { opacity: .15; }
+.ve-steps g[data-s]:not(.on) text, .ve-steps text[data-s]:not(.on) { opacity: 0; }
+.ve-steps path[pathLength][data-s] { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.ve-steps path[pathLength][data-s].on { stroke-dashoffset: 0; }
+.ve-steps .ve-n.now > .sh { stroke: var(--accent); }
+/* replay: the edges that fired light until the full picture, and each token runs its path once, after --d; edges and nodes still show the step without tokens */
+.ve-steps:not(.is-full) .ve-e.now { stroke: var(--accent); stroke-width: 2.75; }
+.ve-tok { fill: var(--accent); visibility: hidden; }
+.ve-steps:not(.is-still) .ve-tok.now { visibility: visible; animation: ve-run var(--dur, 900ms) ease-in-out var(--d, 0ms) both; }
+@keyframes ve-run { from { offset-distance: 0%; opacity: 0; } 10%, 75% { opacity: 1; } to { offset-distance: 100%; opacity: 0; } }
+/* a part that comes and goes (a queued job, a busy slot): shown only on the steps its data-s lists, arriving after --d */
+.ve-steps .ve-at { transition: opacity var(--med) var(--ease); }
+.ve-steps .ve-at:not(.now) { opacity: 0; }
+.ve-steps .ve-at.now { transition-delay: var(--d, 0ms); }
+/* a changing value: one text per step at one spot; the latest step's shows, swapped without a crossfade */
+/* zero-specificity parent, so a value inside a node, a dimension, or a stack keeps that part's own fill and font */
+:where(.ve-vals) text { fill: var(--text-dim); } :where(.ve-vals) .sub { font: 500 14px var(--font-mono); }
+.ve-steps .ve-vals text { transition: none; }
+.ve-vals text.on:has(~ text.on) { opacity: 0; }
+.ve-player { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-2) var(--s-3); margin-top: var(--s-4); }
+.ve-cap { grid-column: 1 / -1; list-style: none; padding: 0; min-height: 3.2em; }
+.ve-cap li::before { content: attr(data-n); font: 600 var(--t-label) var(--font-mono); color: var(--accent); margin-right: var(--s-3); font-variant-numeric: tabular-nums; }
+.ve-player input { accent-color: var(--accent); min-width: 0; }
+button { font: 500 var(--t-small) var(--font-mono); color: var(--text); background: var(--surface); border: 1px solid var(--border-bright); border-radius: var(--r-1); padding: var(--s-2) var(--s-3); cursor: pointer; transition: border-color var(--fast) var(--ease); }
+button:hover, button:focus-visible { border-color: var(--accent); }
+
+/* KPI strip: one frame, cells split by hairlines, each number with its picture. Flex, so a wrapped last row stretches instead of leaving an empty gray cell. */
+.kpis { display: flex; flex-wrap: wrap; gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--r-2); overflow: hidden; }
+.kpi { flex: 1 1 14rem; background: var(--surface); padding: var(--s-5); display: grid; grid-template-rows: auto auto 1fr; gap: var(--s-3); min-width: 0; }
+.kpi .val { font: 600 2.75rem/1 var(--font-body); font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.ve-waffle { align-self: end; width: 11rem; height: auto; font: 500 13px var(--font-mono); overflow: visible; }
+.ve-waffle text { fill: var(--text-dim); dominant-baseline: central; }
+.ann { fill: none; stroke: var(--text-dim); stroke-width: 1; }
+.ve-bars { align-self: end; width: 100%; max-width: 16rem; height: auto; font: 500 13px var(--font-mono); overflow: visible; }
+.ve-bars text { fill: var(--text-dim); dominant-baseline: central; }
+.ve-bars rect { fill: var(--border-bright); transform-box: fill-box; transform-origin: left; transition: transform 900ms var(--ease) 150ms; }
+.ve-bars .hot { fill: var(--accent); }
+.ve-bars .hot + text { fill: var(--text); }
+
+/* small multiples: one mini diagram per case; the changed part takes the case's status color */
+.cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(14.5rem, 1fr)); gap: var(--s-4); }
+.case { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-2); padding: var(--s-4); display: grid; gap: var(--s-3); align-content: start; transition: border-color var(--fast) var(--ease); }
+.case[data-st=ok] { --st: var(--ok); } .case[data-st=warn] { --st: var(--warn); } .case[data-st=risk] { --st: var(--risk); }
+.ve-mini { width: 100%; height: auto; font: 600 15px var(--font-body); }
+.ve-mini .ve-n .sh { filter: none; }
+/* a .cases column is never under 14.5rem, so a mini is ≥ 211 px and 14 units render ≥ 12.3 px */
+.ve-mini .ve-n .sub { font-size: 14px; }
+.ve-mini .is-st.ve-e { stroke: var(--st); stroke-width: 2.75; }
+.ve-mini .is-st .sh { stroke: var(--st); stroke-width: 2; }
+.ve-mini .is-st .sub { fill: var(--st); }
+.ve-mini .is-off { stroke-dasharray: 5 4; }
+.ve-mini .ve-e.is-off { opacity: .35; }
+
+/* chips */
+.chip { display: inline-flex; align-items: center; gap: var(--s-2); font: 600 var(--t-label) var(--font-mono); padding: 2px var(--s-2); border: 1px solid currentColor; border-radius: var(--r-1); white-space: nowrap; justify-self: start; }
+.chip::before { content: ''; width: .5rem; height: .5rem; background: currentColor; }
+.chip.ok { color: var(--ok); } .chip.ok::before { border-radius: 50%; }
+.chip.warn { color: var(--warn); } .chip.warn::before { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.chip.risk { color: var(--risk); }
+
+/* a table: a scroll frame, the header in the label style, row rules only; .num cells are right-aligned numbers */
+.ve-table { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-2); }
+.ve-table table { border-collapse: collapse; width: 100%; font-size: var(--t-body); font-variant-numeric: tabular-nums; }
+.ve-table th, .ve-table td { padding: var(--s-3) var(--s-4); text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+.ve-table thead th { background: var(--surface); font: 600 var(--t-label)/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); }
+.ve-table tbody th { font-weight: 600; }
+.ve-table tbody tr:last-child > * { border-bottom: 0; }
+.ve-table .num { text-align: right; font-family: var(--font-mono); }
+.ve-table td small { display: block; color: var(--text-dim); font-size: var(--t-small); }
+
+details { border-top: 1px solid var(--border); padding-top: var(--s-4); color: var(--text-dim); font-size: var(--t-body); }
+summary { cursor: pointer; font: 500 var(--t-label) var(--font-mono); margin-bottom: var(--s-2); }
+/* sources stay visible: readers check them without hunting for a toggle */
+.sources { border-top: 1px solid var(--border); padding-top: var(--s-4); display: grid; gap: var(--s-2); }
+
+/* entrance: blocks rise in once; bars grow as their block arrives (JS adds .js-motion only when motion is allowed) */
+.js-motion main > * { transition: opacity var(--slow) var(--ease), transform var(--slow) var(--ease); }
+.js-motion main > :not(.in) { opacity: 0; transform: translateY(1rem); }
+.js-motion main > :not(.in) .ve-bars rect { transform: scaleX(0); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } .ve-tok { display: none; } }
+
+@media print {
+  /* Print uses the register's light foregrounds on white, every step fully drawn, and no effects. */
+  :where(:root) { --bg: #fff; --surface: #fff; --border: #dfe3e0; --border-bright: #888e8b; --text: #121614; --text-dim: #545e59; --accent: #955700; --ok: #1c7443; --warn: #7a5e00; --risk: #b0341e; --info: #1a6890; --node-top: #fff; }
+  :where(:root[data-register="blueprint"]) { --border: #d6e0ea; --border-bright: #818f9e; --text: #0f1a26; --text-dim: #4d6074; --accent: #a34700; --warn: #776300; --info: #145f99; }
+  :where(:root[data-register="paper"]) { --border: #e3e3dc; --border-bright: #8e8e8a; --text: #17191c; --text-dim: #575c63; --accent: #2c4cd0; --ok: #1d7443; --warn: #836000; --risk: #b3301d; --info: #1b6a94; }
+  :where(:root[data-register="editorial"]) { --border: #e2e0da; --border-bright: #8c8a85; --text: #111111; --text-dim: #5a5853; --accent: #cc3418; --ok: #1d7443; --warn: #836000; --risk: #a01d48; --info: #1b6a94; }
+  .ve-player button, .ve-player input, .ve-dots { display: none; }
+  .ve-toc { display: none; }
+  .frame { overflow: visible; background: #fff; } .ve-svg, .ve-svg.ve-flow { min-width: 0; }
+  .frame, .case, .kpi { break-inside: avoid; } h2 { break-after: avoid; }
+  svg * { filter: none !important; }
+  .js-motion main > * { opacity: 1 !important; transform: none !important; }
+  .js-motion .ve-bars rect { transform: none !important; }
+  .ve-steps [data-s]:not(.on), .ve-steps g[data-s]:not(.on) text, .ve-steps text[data-s]:not(.on) { opacity: 1; }
+  .ve-steps .ve-at:not(.now) { opacity: 0; }
+  .ve-steps path[pathLength][data-s] { stroke-dashoffset: 0; }
+  .ve-tok, .ve-vals text:not(:last-child) { display: none; }
+}
+</style>
+<style>
+:root{--font-body:'IBM Plex Sans','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif}
+main p,main li,figcaption,h1,h2,h3,summary{word-break:keep-all;overflow-wrap:break-word}
+.tx{fill:var(--text);font:500 15px var(--font-body)}.td{fill:var(--text-dim);font:400 14px var(--font-body)}.mid{text-anchor:middle}.inv{fill:var(--bg)}
+.halo{paint-order:stroke;stroke:var(--bg);stroke-width:5px}
+.cave{fill:var(--border)}.trk{fill:none;stroke-width:2.5}.c-ent{stroke:var(--text)}.c-exp{stroke:var(--accent)}.c-back{stroke:var(--warn);stroke-dasharray:7 4}.c-home{stroke:var(--text)}
+.bar{stroke:none}.bar.c-ent,.bar.c-home{fill:var(--text)}.bar.c-exp{fill:var(--accent)}.bar.c-back{fill:var(--warn)}.bar.c-dim{fill:var(--border-bright)}
+.pt{fill:var(--text);stroke:var(--bg);stroke-width:2}.pt.key{fill:var(--accent)}.ax{fill:none;stroke:var(--text-dim);stroke-width:1.25}.grid{stroke:var(--border);fill:none}
+.v-rock{fill:var(--text)}.v-unk{fill:var(--border)}.v-near{fill:var(--surface);stroke:var(--border-bright);stroke-dasharray:3 3}.v-pas{fill:var(--accent-dim)}.v-fr{fill:var(--accent)}
+.vx0{fill:var(--surface);stroke:var(--border-bright)}.beam{fill:none;stroke:var(--accent);stroke-width:2.5}
+.wall{fill:none;stroke:var(--text-dim);stroke-width:3}.pa{fill:none;stroke-width:3}.pa.best{stroke:var(--accent)}.pa.slow{stroke:var(--border-bright);stroke-dasharray:7 5}
+.cv{fill:none;stroke:var(--accent);stroke-width:2.75}.mark{stroke:var(--text);stroke-dasharray:4 4;fill:none}
+.z-y,.z-t,.z-r{fill:none;stroke-width:2}.z-y{stroke:var(--warn);stroke-dasharray:6 4}.z-t{stroke:var(--text-dim)}.z-r{stroke:var(--risk);stroke-width:3}
+.ball{fill:none;stroke:var(--border-bright);stroke-dasharray:6 5;stroke-width:1.5}.cone{fill:var(--accent-dim)}.cand{fill:var(--surface);stroke:var(--border-bright);stroke-width:1.5}.cand.on{stroke:var(--accent);stroke-width:3}
+.dot{fill:var(--accent)}.unk{fill:var(--border)}.arr{fill:none;stroke:var(--accent);stroke-width:2.5}
+.ln{font:500 var(--t-label)/1.4 var(--font-mono);color:var(--text-dim);white-space:nowrap}
+.snip{margin:var(--s-4) 0;max-width:100%}.snip .where{font:500 var(--t-label)/1.4 var(--font-mono);color:var(--text-dim);margin:0 0 var(--s-2);max-width:none}.snip pre{margin:0}
+.cs{font-size:var(--t-small);margin:var(--s-2) 0 0}
+.calc{display:grid;grid-template-columns:minmax(260px,1fr) minmax(300px,1.3fr);gap:var(--s-6);padding:var(--s-5)}.calc label{display:grid;grid-template-columns:1fr auto;gap:0 var(--s-3);font-size:var(--t-small);margin-bottom:var(--s-3)}.calc input{grid-column:1/-1;width:100%;accent-color:var(--accent)}.calc output{font-variant-numeric:tabular-nums;font-weight:600}
+.sb{display:grid;grid-template-columns:9.5em 1fr 4.5em;align-items:center;gap:var(--s-2);font-size:var(--t-small);margin-bottom:var(--s-2)}.sb i{display:block;height:12px;background:var(--accent);transform-origin:left}.sb b{text-align:right;font-variant-numeric:tabular-nums}.tot{font-size:var(--t-lead);margin-top:var(--s-4)}
+details{border-bottom:1px solid var(--border);padding:var(--s-3) 0;max-width:72ch}summary{cursor:pointer;font-weight:600}
+.ve-table th[scope=rowgroup]{vertical-align:top}
+@media(max-width:760px){.calc{grid-template-columns:1fr}}
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ve-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>
+    <linearGradient id="ve-node" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--node-top)"/><stop offset="1" style="stop-color:var(--surface)"/></linearGradient>
+    <pattern id="ve-w-on" width="10" height="10" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="8" height="8" rx="1.5" style="fill:var(--accent)"/></pattern>
+    <pattern id="ve-w-off" width="10" height="10" patternUnits="userSpaceOnUse"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" style="fill:none;stroke:var(--text-dim)"/></pattern>
+  </defs>
+</svg>
+<nav class="ve-toc" aria-label="목차" data-layout="side"><div><a href="#big">전체 흐름</a><a href="#map">지도</a><a href="#goal">목표 고르기</a><a href="#path">경로</a><a href="#ctrl">비행 제어</a><a href="#search">수색</a><a href="#home">귀환과 착륙</a><a href="#func">함수 지도</a><a href="#qa">예상 질문</a></div><span class="pos"></span></nav>
+<main>
+<header><p class="eyebrow">agents/team1.py · 최종 r32</p>
+<h1>처음 보는 동굴을 그리며 들어가고, 그린 지도로 돌아옵니다</h1>
+<p class="lead">드론은 0.1초마다 보고, 2초마다 갈 곳을 정하고, 매번 안전한 속도로 줄여 명령합니다. <b>이 세 가지가 코드의 전부입니다.</b></p></header>
+<figure id="hero"><div class="frame"><svg class="ve-svg" viewBox="0 0 940 610" aria-label="실제 비행의 위에서 본 길, 높이 변화, 단계별 시간" role="img" style="--ve-min: 806px"><path class="cave" d="M60 81h2.2v4h-2.2zM62 75h2.2v12h-2.2zM64 91h2.2v8h-2.2zM64 71h2.2v16h-2.2zM66 91h2.2v10h-2.2zM66 69h2.2v18h-2.2zM68 67h2.2v37h-2.2zM70 65h2.2v41h-2.2zM72 63h2.2v45h-2.2zM74 63h2.2v45h-2.2zM76 63h2.2v45h-2.2zM78 60h2.2v49h-2.2zM80 60h2.2v49h-2.2zM83 60h2.2v49h-2.2zM85 60h2.2v49h-2.2zM87 60h2.2v49h-2.2zM89 60h2.2v49h-2.2zM91 60h2.2v49h-2.2zM93 63h2.2v47h-2.2zM95 67h2.2v43h-2.2zM97 71h2.2v37h-2.2zM99 73h2.2v31h-2.2zM101 73h2.2v29h-2.2zM103 75h2.2v23h-2.2zM105 75h2.2v23h-2.2zM107 77h2.2v18h-2.2zM109 77h2.2v18h-2.2zM111 75h2.2v20h-2.2zM113 75h2.2v20h-2.2zM115 73h2.2v25h-2.2zM117 73h2.2v25h-2.2zM119 73h2.2v25h-2.2zM122 73h2.2v25h-2.2zM124 73h2.2v25h-2.2zM126 75h2.2v23h-2.2zM128 75h2.2v23h-2.2zM130 77h2.2v20h-2.2zM132 81h2.2v16h-2.2zM134 83h2.2v14h-2.2zM136 85h2.2v12h-2.2zM138 85h2.2v14h-2.2zM140 85h2.2v14h-2.2zM142 85h2.2v16h-2.2zM144 85h2.2v16h-2.2zM146 87h2.2v14h-2.2zM148 87h2.2v12h-2.2zM150 85h2.2v14h-2.2zM152 83h2.2v16h-2.2zM154 79h2.2v20h-2.2zM156 75h2.2v25h-2.2zM158 73h2.2v27h-2.2zM160 73h2.2v27h-2.2zM162 71h2.2v29h-2.2zM165 71h2.2v29h-2.2zM167 71h2.2v31h-2.2zM169 73h2.2v29h-2.2zM171 73h2.2v31h-2.2zM173 75h2.2v31h-2.2zM175 73h2.2v35h-2.2zM177 73h2.2v35h-2.2zM179 73h2.2v37h-2.2zM181 73h2.2v35h-2.2zM183 73h2.2v35h-2.2zM185 73h2.2v35h-2.2zM187 73h2.2v35h-2.2zM189 75h2.2v33h-2.2zM191 73h2.2v35h-2.2zM193 73h2.2v35h-2.2zM195 73h2.2v35h-2.2zM197 73h2.2v35h-2.2zM199 73h2.2v35h-2.2zM201 71h2.2v35h-2.2zM204 71h2.2v33h-2.2zM206 69h2.2v33h-2.2zM208 71h2.2v31h-2.2zM210 71h2.2v29h-2.2zM212 71h2.2v29h-2.2zM214 71h2.2v27h-2.2zM216 71h2.2v27h-2.2zM218 71h2.2v25h-2.2zM220 69h2.2v25h-2.2zM222 69h2.2v23h-2.2zM224 69h2.2v23h-2.2zM226 69h2.2v23h-2.2zM228 69h2.2v20h-2.2zM230 69h2.2v20h-2.2zM232 69h2.2v23h-2.2zM234 69h2.2v23h-2.2zM236 71h2.2v23h-2.2zM238 73h2.2v23h-2.2zM240 75h2.2v23h-2.2zM242 77h2.2v23h-2.2zM244 79h2.2v23h-2.2zM247 81h2.2v20h-2.2zM249 83h2.2v18h-2.2zM251 83h2.2v18h-2.2zM253 83h2.2v18h-2.2zM255 79h2.2v20h-2.2zM257 77h2.2v23h-2.2zM259 73h2.2v27h-2.2zM261 73h2.2v27h-2.2zM263 73h2.2v25h-2.2zM265 73h2.2v27h-2.2zM267 75h2.2v25h-2.2zM269 73h2.2v25h-2.2zM271 169h2.2v25h-2.2zM271 73h2.2v23h-2.2zM273 243h2.2v10h-2.2zM273 167h2.2v37h-2.2zM273 142h2.2v10h-2.2zM273 71h2.2v25h-2.2zM275 239h2.2v23h-2.2zM275 140h2.2v72h-2.2zM275 110h2.2v4h-2.2zM275 69h2.2v27h-2.2zM277 237h2.2v37h-2.2zM277 138h2.2v78h-2.2zM277 108h2.2v8h-2.2zM277 69h2.2v31h-2.2zM279 235h2.2v41h-2.2zM279 136h2.2v82h-2.2zM279 69h2.2v49h-2.2zM281 233h2.2v43h-2.2zM281 134h2.2v86h-2.2zM281 69h2.2v51h-2.2zM283 231h2.2v45h-2.2zM283 130h2.2v90h-2.2zM283 73h2.2v53h-2.2zM286 229h2.2v49h-2.2zM286 73h2.2v150h-2.2zM288 73h2.2v205h-2.2zM290 73h2.2v209h-2.2zM292 151h2.2v133h-2.2zM292 75h2.2v70h-2.2zM294 153h2.2v131h-2.2zM294 75h2.2v68h-2.2zM296 251h2.2v35h-2.2zM296 155h2.2v86h-2.2zM296 77h2.2v64h-2.2zM298 257h2.2v31h-2.2zM298 155h2.2v84h-2.2zM298 79h2.2v61h-2.2zM300 257h2.2v31h-2.2zM300 157h2.2v80h-2.2zM300 106h2.2v33h-2.2zM300 81h2.2v20h-2.2zM302 259h2.2v31h-2.2zM302 161h2.2v74h-2.2zM302 110h2.2v25h-2.2zM302 83h2.2v16h-2.2zM304 266h2.2v27h-2.2zM304 220h2.2v12h-2.2zM304 165h2.2v43h-2.2zM304 118h2.2v14h-2.2zM304 87h2.2v12h-2.2zM306 274h2.2v25h-2.2zM306 169h2.2v35h-2.2zM306 89h2.2v8h-2.2zM308 276h2.2v25h-2.2zM308 169h2.2v33h-2.2zM310 276h2.2v25h-2.2zM310 171h2.2v29h-2.2zM312 276h2.2v27h-2.2zM312 192h2.2v4h-2.2zM314 276h2.2v27h-2.2zM316 276h2.2v27h-2.2zM318 380h2.2v14h-2.2zM318 276h2.2v29h-2.2zM320 378h2.2v20h-2.2zM320 276h2.2v31h-2.2zM322 378h2.2v23h-2.2zM322 274h2.2v35h-2.2zM324 378h2.2v25h-2.2zM324 274h2.2v37h-2.2zM326 378h2.2v27h-2.2zM326 343h2.2v14h-2.2zM326 276h2.2v49h-2.2zM329 378h2.2v29h-2.2zM329 337h2.2v33h-2.2zM329 304h2.2v27h-2.2zM329 272h2.2v27h-2.2zM331 309h2.2v100h-2.2zM331 276h2.2v20h-2.2zM333 309h2.2v100h-2.2zM333 276h2.2v20h-2.2zM335 309h2.2v102h-2.2zM335 276h2.2v23h-2.2zM337 309h2.2v102h-2.2zM337 276h2.2v25h-2.2zM339 350h2.2v61h-2.2zM339 276h2.2v72h-2.2zM341 356h2.2v55h-2.2zM341 278h2.2v64h-2.2zM343 358h2.2v53h-2.2zM343 278h2.2v59h-2.2zM345 360h2.2v51h-2.2zM345 278h2.2v59h-2.2zM347 360h2.2v51h-2.2zM347 280h2.2v55h-2.2zM349 493h2.2v10h-2.2zM349 401h2.2v10h-2.2zM349 360h2.2v39h-2.2zM349 280h2.2v55h-2.2zM351 487h2.2v23h-2.2zM351 378h2.2v33h-2.2zM351 362h2.2v8h-2.2zM351 288h2.2v43h-2.2zM353 485h2.2v25h-2.2zM353 380h2.2v29h-2.2zM353 309h2.2v10h-2.2zM353 286h2.2v4h-2.2zM355 483h2.2v27h-2.2zM355 380h2.2v27h-2.2zM357 483h2.2v27h-2.2zM357 380h2.2v25h-2.2zM359 481h2.2v29h-2.2zM359 378h2.2v25h-2.2zM361 481h2.2v29h-2.2zM361 378h2.2v25h-2.2zM363 481h2.2v29h-2.2zM363 378h2.2v25h-2.2zM365 479h2.2v29h-2.2zM365 378h2.2v25h-2.2zM368 481h2.2v27h-2.2zM368 378h2.2v27h-2.2zM370 483h2.2v25h-2.2zM370 442h2.2v4h-2.2zM370 378h2.2v27h-2.2zM372 485h2.2v20h-2.2zM372 440h2.2v8h-2.2zM372 380h2.2v25h-2.2zM374 483h2.2v23h-2.2zM374 438h2.2v16h-2.2zM374 380h2.2v27h-2.2zM376 485h2.2v20h-2.2zM376 436h2.2v27h-2.2zM376 386h2.2v25h-2.2zM378 565h2.2v8h-2.2zM378 485h2.2v23h-2.2zM378 432h2.2v43h-2.2zM378 386h2.2v37h-2.2zM380 565h2.2v10h-2.2zM380 481h2.2v43h-2.2zM380 391h2.2v86h-2.2zM382 563h2.2v14h-2.2zM382 393h2.2v133h-2.2zM384 561h2.2v16h-2.2zM384 391h2.2v137h-2.2zM386 557h2.2v20h-2.2zM386 534h2.2v14h-2.2zM386 397h2.2v135h-2.2zM388 397h2.2v182h-2.2zM390 399h2.2v180h-2.2zM392 399h2.2v180h-2.2zM394 403h2.2v176h-2.2zM396 405h2.2v174h-2.2zM398 548h2.2v27h-2.2zM398 405h2.2v137h-2.2zM400 555h2.2v18h-2.2zM400 405h2.2v131h-2.2zM402 559h2.2v14h-2.2zM402 475h2.2v59h-2.2zM402 432h2.2v39h-2.2zM402 407h2.2v18h-2.2zM404 559h2.2v12h-2.2zM404 503h2.2v29h-2.2zM404 477h2.2v14h-2.2zM404 432h2.2v37h-2.2zM404 407h2.2v14h-2.2zM406 561h2.2v6h-2.2zM406 479h2.2v10h-2.2zM406 436h2.2v16h-2.2zM408 481h2.2v6h-2.2zM408 442h2.2v6h-2.2z"/><path class="trk c-back" d="M392.5 567.1L392.5 566.6L392.5 564.2L392.5 561.1L392.7 558.0L392.9 555.0L393.1 551.9L393.3 548.8L393.5 545.7L393.5 542.9L393.5 539.8L393.3 536.9L392.5 534.0L391.7 531.8L391.1 528.7L390.7 525.4L390.3 522.2L389.4 519.1L388.8 516.2L388.4 513.1L388.2 510.1L387.6 507.4L386.6 505.6L385.3 503.3L383.9 500.6L382.5 498.2L382.5 495.5L383.1 492.6L383.9 489.6L384.5 486.5L385.1 483.4L385.5 480.5L386.2 477.5L386.8 474.4L387.0 471.5L387.4 468.7L387.8 465.6L388.4 462.7L388.8 459.8L389.6 457.6L390.7 455.5L391.3 453.7L391.9 451.8L392.1 450.4L392.3 449.2L392.1 447.9L391.7 446.1L391.7 444.5L391.7 442.8L391.7 441.4L391.7 440.0L391.7 438.3L391.7 436.9L391.5 435.2L391.3 434.0L391.3 432.2L390.9 431.5L390.7 430.3L390.7 429.5L390.5 429.1L390.7 429.1L390.9 428.9L391.3 427.2L391.5 425.4L391.1 424.4L390.5 423.1L390.3 422.3L390.0 421.7L389.2 419.7L388.4 417.4L387.6 414.5L386.8 411.7L385.5 409.0L383.9 406.7L382.5 405.3L380.8 403.9L379.2 403.3L376.9 401.2L374.5 399.2L372.0 397.3L369.8 396.3L367.1 394.9L364.2 393.2L361.8 392.0L359.1 390.3L356.4 388.9L353.8 387.5L351.3 385.6L349.5 383.4L348.0 380.9L346.6 378.0L345.4 375.2L344.1 372.3L342.7 369.6L341.5 366.8L340.2 363.9L338.8 361.0L337.2 358.6L335.7 355.9L334.5 353.0L333.5 350.2L332.6 347.1L332.9 344.0L333.5 340.9L334.3 337.9L334.7 335.2L335.7 332.3L336.5 329.5L337.4 326.8L338.0 323.9L338.6 320.8L339.4 318.0L339.8 314.7L340.4 311.6L341.1 308.5L341.7 305.3L341.5 302.4L340.6 299.5L339.2 296.9L337.2 294.4L334.9 292.4L332.2 290.7L329.6 289.3L326.7 288.0L323.8 286.8L321.0 285.6L318.3 284.2L315.6 282.7L313.0 281.3L310.1 279.8L307.4 278.6L305.0 277.2L302.5 275.3L300.5 273.3L299.0 270.6L297.8 268.4L297.0 265.5L296.0 262.6L294.7 259.8L293.3 256.9L292.1 254.0L291.2 250.9L291.0 247.9L291.0 245.0L291.4 241.9L292.1 239.1L292.5 236.0L292.7 232.9L293.3 229.8L293.9 226.8L294.5 223.7L294.5 220.6L294.5 217.5L294.5 214.7L294.1 211.6L293.9 208.5L293.5 205.4L293.1 202.4L292.9 199.3L292.7 196.4L292.1 193.3L291.6 190.3L291.2 187.2L291.0 184.1L290.6 181.0L290.2 178.0L289.8 174.9L289.6 171.8L289.2 168.9L288.6 165.9L288.2 162.8L287.8 159.7L286.9 156.2L286.5 153.2L286.3 150.1L286.3 147.2L286.3 144.3L286.3 141.3L286.7 138.2L287.3 135.1L287.8 132.2L288.2 129.2L288.6 126.1L288.6 122.8L288.4 119.7L287.5 117.3L287.1 114.2L286.5 111.1L285.9 108.1L285.1 104.8L284.7 101.9L284.3 99.2L283.4 97.2L281.2 94.9L278.7 93.1L275.9 91.9L273.2 91.2L269.9 90.8L266.8 90.4L263.8 90.2L260.7 89.8L257.6 89.4L254.5 89.2L251.5 88.8L248.4 88.4L245.3 87.8L242.2 87.2L239.2 86.5L236.1 85.9L233.0 85.3L229.7 85.3L226.9 85.5L224.0 85.7L221.1 86.1L218.1 86.5L215.2 86.9L212.1 87.4L209.0 88.0L206.0 88.4L202.9 88.6L199.8 89.0L196.9 89.4L193.9 89.8L190.8 90.2L187.7 90.6L184.6 91.0L181.6 91.5L178.5 92.1L175.4 92.5L172.3 92.7L169.3 93.1L166.4 93.7L163.3 93.9L160.2 94.1L157.2 94.7L154.1 95.8L151.4 97.0L149.4 97.8L146.5 98.0L143.8 97.6L141.2 96.4L138.9 95.1L136.9 93.7L134.4 91.9L132.2 89.8L129.9 87.6L127.9 85.1L125.8 83.7L123.3 81.8L120.7 80.4L117.8 80.0L114.9 80.4L111.7 80.8L108.6 81.2L105.5 81.8L102.6 82.2"/><path class="trk c-exp" d="M109.0 84.9L111.5 84.1L113.9 82.2L116.4 80.4L119.2 79.8L121.9 80.8L124.6 82.4L126.8 84.3L128.9 86.5L130.9 88.8L133.0 91.0L135.2 92.9L137.9 94.5L140.2 96.2L141.8 97.4L143.6 97.8L145.7 97.6L147.7 97.4L149.8 97.0L152.2 96.0L154.9 94.9L157.8 94.3L160.7 94.9L163.5 96.0L166.4 97.4L168.9 98.4L171.3 99.7L174.0 101.3L176.4 101.7L178.7 100.1L180.7 98.2L183.0 97.4L185.9 98.4L188.5 100.1L190.8 101.9L192.8 102.3L194.7 100.7L196.9 98.8L199.4 97.4L202.3 96.4L205.3 96.0L208.2 95.1L211.1 94.1L213.8 92.7L216.4 91.2L219.1 90.0L221.9 88.8L224.6 87.4L227.5 87.2L230.6 86.9L233.8 87.2L236.9 87.2L239.2 87.4L241.4 89.0L243.9 91.0L246.5 92.9L249.2 94.3L252.3 94.3L255.4 94.1L258.4 93.7L261.3 92.7L264.2 91.7L267.3 91.0L270.3 90.6L273.2 90.8L275.9 92.3L278.3 93.9L281.0 95.6L283.2 97.8L285.1 100.3L286.3 102.9L287.3 106.0L288.4 108.7L289.6 111.3L290.4 114.2L290.2 117.3L290.2 120.4L290.2 123.6L290.2 126.7L290.4 129.8L290.6 131.8L290.6 134.1L290.8 137.2L291.0 140.2L290.2 143.3L289.2 146.0L288.4 148.9L287.8 151.7L287.8 155.0L289.0 157.5L291.4 159.3L293.9 161.2L296.2 163.4L297.0 165.9L296.8 168.9L296.8 172.2L297.0 175.1L296.8 178.2L296.2 181.0L295.5 184.1L296.2 187.0L297.6 189.6L298.8 192.5L299.2 195.6L299.2 198.7L298.8 201.7L298.0 204.6L297.0 207.7L296.2 210.6L295.3 213.6L294.7 216.5L295.1 219.6L295.5 222.7L295.1 225.7L294.1 228.6L293.3 231.7L292.7 234.3L291.6 237.4L290.6 240.3L289.6 242.9L288.6 245.8L288.4 248.5L289.8 250.9L291.2 253.6L292.7 256.3L294.1 259.1L295.3 261.8L296.8 264.5L298.4 267.1L299.4 269.8L299.4 272.3L300.7 273.9L303.1 275.8L305.0 278.0L306.4 280.9L307.8 283.5L309.5 286.4L311.5 288.5L314.2 289.9L316.9 291.5L319.5 292.6L322.4 293.0L325.5 293.2L328.5 293.6L331.4 293.4L334.1 291.9L336.5 290.5L339.0 289.3L340.4 290.1L340.6 292.8L340.6 295.6L341.5 298.5L342.9 301.2L344.3 304.0L345.4 306.7L346.0 309.6L344.9 312.2L343.7 314.9L342.5 317.8L342.1 320.8L341.7 323.9L341.3 326.8L340.4 329.7L339.4 332.5L338.2 335.2L337.2 338.3L336.1 341.1L335.1 344.0L334.3 346.9L333.9 349.5L333.1 352.0L333.7 354.3L335.3 356.9L337.0 359.6L338.6 362.3L339.6 365.1L340.4 368.0L341.3 371.1L342.1 373.9L342.3 377.2L342.5 380.3L342.5 383.2L342.5 386.2L343.5 388.3L346.4 388.5L349.5 388.3L352.1 389.1L354.8 390.8L357.5 392.4L360.1 393.6L363.0 394.4L366.1 395.1L368.7 395.9L371.4 397.1L374.1 398.1L376.7 399.4L379.4 400.8L382.1 402.2L384.9 403.7L387.6 405.1L389.8 406.5L390.3 409.2L389.8 412.1L389.8 415.1L390.3 418.2L390.9 421.1L391.9 423.8L393.5 426.0L393.9 428.7L394.1 431.1L394.6 433.4L394.8 435.6L395.0 437.9L395.0 439.7L394.1 440.8L393.3 441.8L392.9 444.1L392.9 445.9L393.3 448.2L393.7 450.0L392.9 450.8L392.1 451.2L392.5 451.4L392.1 451.0L390.7 449.8L388.2 449.0L385.5 448.6L383.3 448.4L382.9 448.4L384.9 448.6L387.8 449.4L389.6 450.8L390.7 453.1L389.4 454.9L387.4 456.8L385.7 458.8L385.7 460.0L387.6 460.0L390.5 459.2L393.3 458.8L394.6 459.6L393.7 461.7L392.3 464.3L391.3 467.2L390.3 470.3L389.2 473.2L388.2 476.0L387.2 478.9L385.9 481.8L384.7 484.6L383.5 487.5L382.1 490.2L379.8 492.2L377.5 494.1L375.3 495.9L374.1 498.2L375.5 500.4L377.8 502.5L380.2 504.1L381.8 506.0L382.5 508.6L382.7 511.7L383.5 514.6L384.9 517.2L387.0 519.5L388.6 522.0L389.4 525.0L389.8 528.1L390.3 531.0L390.9 534.0L391.9 536.9L392.7 539.8L393.7 542.5L393.9 545.5L393.3 548.4L392.9 551.1L392.7 553.7L392.5 556.4L392.7 559.1L392.7 561.7L392.7 564.0L392.7 565.6"/><path class="trk c-ent" d="M84.6 85.1L85.4 85.1L87.9 85.1L91.0 85.1L94.0 85.1L97.1 85.1L100.2 85.1L103.0 84.9L106.1 84.9"/><path class="trk c-home" d="M99.8 82.4L96.9 83.0L94.0 83.9L91.0 84.5L88.5 84.9L86.7 85.1L85.8 85.1L85.4 85.3L85.0 85.3L84.8 85.5L84.8 85.5L84.6 85.3L84.2 85.3"/><circle class="pt" cx="85" cy="85" r="6"/><text class="tx" x="63" y="71">기지</text><circle class="pt key" cx="392" cy="572" r="7"/><text class="tx" x="406" y="578">생존자 145초</text><path class="ax" d="M331 52H433m0 -4v8M331 48v8"/><text class="td" x="363" y="44">50 m</text><text class="td" x="60" y="26">위에서 본 길</text><text class="td" x="500" y="46">높이 변화 (m)</text><path class="grid" d="M500 250H900"/><text class="td" x="474" y="255">0</text><path class="grid" d="M500 181H900"/><text class="td" x="474" y="186">10</text><path class="grid" d="M500 112H900"/><text class="td" x="474" y="117">20</text><path class="trk c-ent" d="M500.0 239.6L500.7 239.6L501.4 239.6L502.1 239.6L502.9 239.6L503.6 239.6L504.3 238.9L505.0 238.9L505.7 238.9"/><path class="trk c-exp" d="M506.4 238.9L507.1 238.2L507.9 236.8L508.6 235.5L509.3 233.4L510.0 231.3L510.7 229.2L511.4 227.2L512.1 225.8L512.9 223.7L513.6 221.6L514.3 220.9L515.0 220.9L515.7 221.6L516.4 222.3L517.1 223.0L517.9 223.7L518.6 225.8L519.3 227.2L520.0 227.2L520.7 227.2L521.4 227.8L522.1 227.8L522.9 227.2L523.6 227.8L524.3 228.5L525.0 229.2L525.7 229.9L526.4 229.9L527.1 229.9L527.9 228.5L528.6 226.5L529.3 225.8L530.0 226.5L530.7 227.8L531.4 229.2L532.1 229.9L532.9 230.6L533.6 231.3L534.3 230.6L535.0 229.9L535.7 229.2L536.4 228.5L537.1 229.2L537.9 229.9L538.6 230.6L539.3 229.9L540.0 229.2L540.7 229.2L541.4 228.5L542.1 226.5L542.9 224.4L543.6 222.3L544.3 222.3L545.0 222.3L545.7 223.0L546.4 223.0L547.1 223.7L547.9 225.1L548.6 225.8L549.3 225.8L550.0 225.1L550.7 224.4L551.4 223.7L552.1 223.7L552.9 224.4L553.6 225.1L554.3 224.4L555.0 224.4L555.7 224.4L556.4 224.4L557.1 224.4L557.9 225.1L558.6 225.1L559.3 224.4L560.0 223.0L560.7 222.3L561.4 220.2L562.1 218.2L562.9 216.8L563.6 217.5L564.3 216.8L565.0 216.1L565.7 215.4L566.4 215.4L567.1 215.4L567.9 215.4L568.6 216.1L569.3 216.8L570.0 216.8L570.7 217.5L571.4 218.2L572.1 218.8L572.9 217.5L573.6 216.1L574.3 215.4L575.0 215.4L575.7 216.8L576.4 217.5L577.1 218.8L577.9 218.8L578.6 218.8L579.3 219.5L580.0 220.2L580.7 221.6L581.4 223.0L582.1 222.3L582.9 222.3L583.6 223.0L584.3 223.7L585.0 223.7L585.7 224.4L586.4 225.8L587.1 225.8L587.9 225.8L588.6 225.8L589.3 224.4L590.0 223.0L590.7 220.9L591.4 218.8L592.1 217.5L592.9 216.1L593.6 216.8L594.3 216.1L595.0 216.1L595.7 216.1L596.4 216.1L597.1 216.8L597.9 217.5L598.6 218.2L599.3 217.5L600.0 216.8L600.7 216.8L601.4 216.8L602.1 218.2L602.9 218.8L603.6 219.5L604.3 219.5L605.0 218.8L605.7 217.5L606.4 215.4L607.1 213.3L607.9 211.2L608.6 209.2L609.3 207.8L610.0 206.4L610.7 204.3L611.4 201.5L612.1 202.2L612.9 205.0L613.6 207.1L614.3 207.1L615.0 207.1L615.7 207.8L616.4 208.5L617.1 208.5L617.9 207.8L618.6 207.8L619.3 207.1L620.0 205.0L620.7 202.9L621.4 200.2L622.1 198.1L622.9 197.4L623.6 197.4L624.3 197.4L625.0 196.0L625.7 194.6L626.4 194.6L627.1 198.1L627.9 202.2L628.6 202.9L629.3 203.6L630.0 203.6L630.7 203.6L631.4 204.3L632.1 205.0L632.9 205.0L633.6 205.0L634.3 205.7L635.0 207.1L635.7 207.8L636.4 207.8L637.1 207.1L637.9 207.8L638.6 208.5L639.3 209.2L640.0 209.8L640.7 210.5L641.4 210.5L642.1 211.2L642.9 211.9L643.6 209.8L644.3 207.1L645.0 204.3L645.7 200.8L646.4 200.2L647.1 199.5L647.9 199.5L648.6 200.2L649.3 199.5L650.0 200.8L650.7 201.5L651.4 202.9L652.1 202.2L652.9 200.2L653.6 198.8L654.3 195.3L655.0 190.5L655.7 186.3L656.4 182.2L657.1 177.3L657.9 173.2L658.6 168.3L659.3 165.5L660.0 162.1L660.7 159.3L661.4 156.5L662.1 152.4L662.9 148.2L663.6 144.8L664.3 140.6L665.0 136.5L665.7 131.6L666.4 130.9L667.1 128.8L667.9 126.1L668.6 124.0L669.3 121.2L670.0 119.8L670.7 118.5L671.4 117.8L672.1 114.3L672.9 110.8L673.6 108.1L674.3 103.9L675.0 100.5L675.7 99.1L676.4 97.0L677.1 94.2L677.9 93.5L678.6 94.9L679.3 94.9L680.0 92.8L680.7 91.5L681.4 91.5L682.1 91.5L682.9 91.5L683.6 92.2L684.3 93.5L685.0 94.2L685.7 94.2L686.4 92.8L687.1 92.2L687.9 91.5L688.6 90.1L689.3 90.8L690.0 91.5L690.7 92.8L691.4 93.5L692.1 94.9L692.9 95.6L693.6 95.6L694.3 93.5L695.0 91.5L695.7 90.1L696.4 89.4L697.1 88.0L697.9 86.6L698.6 86.6L699.3 85.9L700.0 83.8L700.7 82.5L701.4 79.7L702.1 77.6L702.9 76.2L703.6 76.2L704.3 79.7L705.0 83.2L705.7 85.9L706.4 89.4L707.1 93.5"/><path class="trk c-back" d="M707.9 95.6L708.6 95.6L709.3 94.9L710.0 94.2L710.7 92.8L711.4 92.2L712.1 90.8L712.9 88.7L713.6 87.3L714.3 85.2L715.0 83.2L715.7 81.8L716.4 83.2L717.1 84.5L717.9 83.8L718.6 83.2L719.3 81.8L720.0 81.1L720.7 80.4L721.4 80.4L722.1 79.7L722.9 79.7L723.6 80.4L724.3 83.2L725.0 86.6L725.7 90.8L726.4 92.2L727.1 92.2L727.9 92.8L728.6 92.8L729.3 93.5L730.0 94.9L730.7 96.3L731.4 98.4L732.1 99.1L732.9 99.1L733.6 97.0L734.3 94.9L735.0 92.8L735.7 92.8L736.4 96.3L737.1 99.8L737.9 103.9L738.6 108.1L739.3 112.9L740.0 117.1L740.7 121.2L741.4 126.1L742.1 130.2L742.9 134.4L743.6 138.5L744.3 142.7L745.0 147.5L745.7 151.0L746.4 155.2L747.1 159.3L747.9 163.5L748.6 167.6L749.3 171.8L750.0 175.9L750.7 179.4L751.4 182.8L752.1 187.0L752.9 190.5L753.6 193.2L754.3 195.3L755.0 196.7L755.7 198.8L756.4 201.5L757.1 203.6L757.9 206.4L758.6 207.8L759.3 208.5L760.0 208.5L760.7 209.2L761.4 209.2L762.1 209.8L762.9 209.8L763.6 209.8L764.3 209.8L765.0 209.8L765.7 209.8L766.4 209.8L767.1 209.8L767.9 210.5L768.6 210.5L769.3 210.5L770.0 210.5L770.7 210.5L771.4 209.8L772.1 210.5L772.9 209.8L773.6 208.5L774.3 208.5L775.0 207.8L775.7 207.1L776.4 207.1L777.1 206.4L777.9 205.0L778.6 204.3L779.3 203.6L780.0 203.6L780.7 203.6L781.4 204.3L782.1 204.3L782.9 204.3L783.6 205.0L784.3 205.0L785.0 205.0L785.7 204.3L786.4 204.3L787.1 204.3L787.9 205.0L788.6 205.0L789.3 205.7L790.0 207.1L790.7 207.8L791.4 207.8L792.1 207.1L792.9 206.4L793.6 207.1L794.3 207.8L795.0 208.5L795.7 209.8L796.4 210.5L797.1 211.9L797.9 213.3L798.6 214.7L799.3 216.1L800.0 217.5L800.7 218.2L801.4 218.8L802.1 219.5L802.9 219.5L803.6 220.2L804.3 220.2L805.0 220.2L805.7 220.2L806.4 220.2L807.1 220.9L807.9 220.9L808.6 220.9L809.3 220.2L810.0 220.2L810.7 219.5L811.4 219.5L812.1 220.2L812.9 220.2L813.6 220.2L814.3 220.2L815.0 220.2L815.7 220.2L816.4 220.9L817.1 220.9L817.9 220.2L818.6 220.2L819.3 220.2L820.0 220.9L820.7 220.9L821.4 220.9L822.1 220.9L822.9 220.2L823.6 220.2L824.3 220.2L825.0 220.2L825.7 220.9L826.4 220.9L827.1 220.9L827.9 220.9L828.6 220.9L829.3 220.9L830.0 220.9L830.7 220.9L831.4 220.2L832.1 220.2L832.9 220.2L833.6 220.9L834.3 220.9L835.0 220.9L835.7 221.6L836.4 221.6L837.1 222.3L837.9 223.0L838.6 223.0L839.3 223.7L840.0 223.7L840.7 224.4L841.4 224.4L842.1 223.7L842.9 223.7L843.6 223.7L844.3 223.0L845.0 223.0L845.7 223.7L846.4 223.7L847.1 224.4L847.9 224.4L848.6 224.4L849.3 225.1L850.0 224.4L850.7 224.4L851.4 223.7L852.1 224.4L852.9 224.4L853.6 224.4L854.3 223.7L855.0 223.7L855.7 223.7L856.4 224.4L857.1 224.4L857.9 224.4L858.6 223.0L859.3 223.0L860.0 223.7L860.7 224.4L861.4 224.4L862.1 225.1L862.9 225.1L863.6 225.1L864.3 225.1L865.0 225.1L865.7 225.8L866.4 225.8L867.1 225.1L867.9 225.8L868.6 225.8L869.3 225.8L870.0 226.5L870.7 227.2L871.4 227.2L872.1 227.8L872.9 227.8L873.6 227.2L874.3 225.8L875.0 226.5L875.7 226.5L876.4 227.2L877.1 227.2L877.9 227.2L878.6 227.2L879.3 227.8L880.0 227.8L880.7 227.2L881.4 227.2L882.1 227.2L882.9 227.2L883.6 227.2L884.3 227.2L885.0 227.8L885.7 227.8L886.4 228.5L887.1 229.2L887.9 229.9L888.6 230.6L889.3 230.6L890.0 229.2"/><path class="trk c-home" d="M890.7 227.2L891.4 227.8L892.1 229.2L892.9 229.9L893.6 234.1L894.3 237.5L895.0 239.6L895.7 241.0L896.4 242.4L897.1 243.1L897.9 245.2L898.6 247.2L899.3 248.6"/><text class="td" x="488" y="272">0초</text><text class="td" x="631" y="272">100초</text><text class="td" x="774" y="272">200초</text><text class="td" x="888" y="272">280초</text><text class="td" x="589" y="105">수갱 상승</text><text class="td" x="500" y="326">279.9초를 쓴 곳</text><text class="tx" x="500" y="354">입구까지 enter</text><rect class="bar c-ent" x="500" y="362" width="10" height="12"/><text class="tx" x="520" y="373">4.4초</text><text class="tx" x="500" y="406">탐사 explore</text><rect class="bar c-exp" x="500" y="414" width="320" height="12"/><text class="tx" x="830" y="425">140.9초</text><text class="tx" x="500" y="458">귀환 back</text><rect class="bar c-back" x="500" y="466" width="291" height="12"/><text class="tx" x="801" y="477">128.2초</text><text class="tx" x="500" y="510">착륙 home</text><rect class="bar c-home" x="500" y="518" width="14" height="12"/><text class="tx" x="524" y="529">6.3초</text></svg></div><figcaption><span class="fig-n">Fig. 1</span>실제 비행(시드 40308, 오차 0)입니다. 탐사(실선)에 140.9초, 귀환(점선)에 128.2초를 썼고 279.9초에 착륙했습니다. 옅은 바탕은 드론이 직접 그린 지도입니다.</figcaption></figure>
+
+<section id="big"><p class="ve-label">전체 흐름</p><h2>step() 하나가 0.1초마다 보고, 정하고, 움직입니다</h2>
+<figure class="ve-steps" id="loop"><div class="frame"><svg class="ve-svg ve-flow" style="--min: 600px; --max: 910px" viewBox="0 0 700 216" role="img" aria-label="관측에서 명령까지 한 틱의 흐름"><g><path class="ve-e" data-s="2" pathLength="1" d="M156 48H280"/><text class="ve-el" data-s="2" x="218" y="39">읽음</text></g><g><path class="ve-e" data-s="3" pathLength="1" d="M420 48H544"/><text class="ve-el" data-s="3" x="482" y="39">지도</text></g><g><path class="ve-e" data-s="4" pathLength="1" d="M614 80V136"/><text class="ve-el r" data-s="4" x="622" y="113">경로</text></g><g><path class="ve-e" data-s="5" pathLength="1" d="M544 168H420"/><text class="ve-el" data-s="5" x="482" y="159">속도</text></g><g><path class="ve-e" data-s="6" pathLength="1" d="M280 168H156"/><text class="ve-el" data-s="6" x="218" y="159">보냄</text></g><circle class="ve-tok" data-s="2" r="5" style="offset-path: path('M156 48H280')"/><circle class="ve-tok" data-s="3" r="5" style="offset-path: path('M420 48H544')"/><circle class="ve-tok" data-s="4" r="5" style="offset-path: path('M614 80V136')"/><circle class="ve-tok" data-s="5" r="5" style="offset-path: path('M544 168H420')"/><circle class="ve-tok" data-s="6" r="5" style="offset-path: path('M280 168H156')"/><g class="ve-n" data-s="1" transform="translate(16 16)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">관측 obs</text><text class="sub" x="70" y="46">LiDAR, 위치, GPS</text></g><g class="ve-n" data-s="2" transform="translate(280 16)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">지도 갱신</text><text class="sub" x="70" y="46">_sense</text></g><g class="ve-n is-key" data-s="3" transform="translate(544 16)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">목표와 경로</text><text class="sub" x="70" y="46">_plan, 2초마다</text></g><g class="ve-n" data-s="4" transform="translate(544 136)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">4 m 앞 점</text><text class="sub" x="70" y="46">_carrot</text></g><g class="ve-n" data-s="5" transform="translate(280 136)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">안전 감속</text><text class="sub" x="70" y="46">_limit</text></g><g class="ve-n" data-s="6" transform="translate(16 136)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">명령</text><text class="sub" x="70" y="46">속도, 회전</text></g></svg></div><div class="ve-player"><ol class="ve-cap"><li data-n="1/6">시뮬레이터가 0.1초마다 센서 값을 줍니다.</li><li data-n="2/6">LiDAR 점을 3D 지도에 더합니다.</li><li data-n="3/6">2초마다, 또는 경로가 끝나 갈 때 갈 곳을 다시 정합니다.</li><li data-n="4/6">경로에서 4 m 앞의 점을 향합니다.</li><li data-n="5/6">지금 보이는 바위에 맞춰 속도를 줄입니다.</li><li data-n="6/6">속도와 회전 속도를 시뮬레이터에 보냅니다.</li></ol><button data-go="-1" aria-label="이전">‹</button><button data-play>재생</button><input type="range" aria-label="단계"><button data-go="1" aria-label="다음">›</button></div>
+<figcaption><span class="fig-n">Fig. 2</span>느린 계획은 2초마다, 빠른 안전 제어는 0.1초마다 돕니다. 이 비행에서 계획은 131번 돌았고 한 번에 보통 0.05초가 걸렸습니다.</figcaption></figure>
+<p>드론은 항상 네 단계 중 하나에 있습니다. 코드에서는 <code>self.phase</code>입니다. 무엇을 할지는 거의 모두 이 값으로 갈립니다.</p>
+<figure id="phase"><div class="frame"><svg class="ve-svg ve-flow" style="--min: 374px; --max: 567px" viewBox="0 0 436 216" role="img" aria-label="비행 단계가 바뀌는 조건"><g><path class="ve-e" d="M156 48H280"/><text class="ve-el" x="218" y="39">입구 도착</text></g><g><path class="ve-e" d="M350 80V136"/><text class="ve-el r" x="358" y="113">2.7 m 안</text></g><g><path class="ve-e" d="M280 168H156"/><text class="ve-el" x="218" y="159">GPS 1초</text></g><g class="ve-n" transform="translate(16 16)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">enter 입구로</text><text class="sub" x="70" y="46">4.4초</text></g><g class="ve-n is-key" transform="translate(280 16)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">explore 탐사</text><text class="sub" x="70" y="46">140.9초</text></g><g class="ve-n" transform="translate(280 136)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">back 귀환</text><text class="sub" x="70" y="46">128.2초</text></g><g class="ve-n" transform="translate(16 136)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">home 착륙</text><text class="sub" x="70" y="46">6.3초</text></g></svg></div>
+<figcaption><span class="fig-n">Fig. 3</span>단계는 한 방향으로만 넘어갑니다. 생존자를 탐지하고 2.7 m 안에 들면 귀환하고, GPS가 1초 이어지면 착륙을 시작합니다.</figcaption></figure>
+<div class="snip"><p class="where">agents/team1.py 1269–1272줄 · 구조하면 귀환으로</p><pre><code>if self.phase == &quot;explore&quot; and self.survivor is not None \
+        and np.linalg.norm(self.survivor - pos) &lt; RESCUED_M:
+    self.phase = &quot;back&quot;
+    self.next_plan = 0.0</code></pre></div>
+<p>구조 규칙은 3 m이고, 코드는 여유를 두어 2.7 m를 씁니다.</p>
+</section>
+
+<section id="map"><p class="ve-label">지도 · VoxelMap</p><h2>빔이 지나간 칸은 비우고, 맞은 칸은 채웁니다</h2>
+<figure class="ve-steps" id="vox"><div class="frame"><svg class="ve-svg" viewBox="0 0 820 330" aria-label="빔이 지나간 칸은 3을 빼고 맞은 칸은 8을 더한다. 값으로 빈 공간, 모름, 바위를 나눈다" role="img" style="--ve-min: 703px"><text class="td" x="40" y="36">LiDAR 빔 하나가 지나가는 칸 (한 칸 0.5 m)</text><rect class="vx0" x="40" y="60" width="58" height="58"/><rect class="vx0" x="102" y="60" width="58" height="58"/><rect class="vx0" x="164" y="60" width="58" height="58"/><rect class="vx0" x="226" y="60" width="58" height="58"/><rect class="vx0" x="288" y="60" width="58" height="58"/><rect class="vx0" x="350" y="60" width="58" height="58"/><rect class="vx0" x="412" y="60" width="58" height="58"/><rect class="vx0" x="474" y="60" width="58" height="58"/><rect class="vx0" x="536" y="60" width="58" height="58"/><rect class="vx0" x="598" y="60" width="58" height="58"/><g data-s="1"><rect class="v-pas" x="40" y="60" width="58" height="58"/><text class="tx mid" x="69" y="90">−3</text></g><g data-s="1"><rect class="v-pas" x="102" y="60" width="58" height="58"/><text class="tx mid" x="131" y="90">−3</text></g><g data-s="1"><rect class="v-pas" x="164" y="60" width="58" height="58"/><text class="tx mid" x="193" y="90">−3</text></g><g data-s="1"><rect class="v-pas" x="226" y="60" width="58" height="58"/><text class="tx mid" x="255" y="90">−3</text></g><g data-s="1"><rect class="v-pas" x="288" y="60" width="58" height="58"/><text class="tx mid" x="317" y="90">−3</text></g><g data-s="1"><rect class="v-pas" x="350" y="60" width="58" height="58"/><text class="tx mid" x="379" y="90">−3</text></g><g data-s="1"><rect class="v-pas" x="412" y="60" width="58" height="58"/><text class="tx mid" x="441" y="90">−3</text></g><path class="beam" data-s="1" pathLength="1" d="M48 108H536"/><g data-s="2"><rect class="v-rock" x="536" y="60" width="58" height="58"/><text class="tx inv mid" x="565" y="95">+8</text></g><text class="td" x="470" y="144" data-s="2">맞은 칸 바로 앞은 남겨 둠</text><rect class="v-pas" x="60" y="226" width="201" height="22"/><rect class="v-unk" x="261" y="226" width="130" height="22"/><rect class="v-rock" x="390" y="226" width="378" height="22"/><text class="td mid" x="60" y="268">−20</text><text class="td mid" x="261" y="268">−3</text><text class="td mid" x="296" y="268">0</text><text class="td mid" x="390" y="268">8</text><text class="td mid" x="768" y="268">40</text><text class="tx" x="84" y="216">빈 공간</text><text class="tx" x="284" y="216">모름</text><text class="tx" x="508" y="216">바위</text><g data-s="3"><circle class="pt key" cx="390" cy="237" r="6"/></g><g data-s="3"><circle class="pt key" cx="355" cy="237" r="6"/></g><g data-s="3"><circle class="pt key" cx="320" cy="237" r="6"/></g><g data-s="3"><circle class="pt key" cx="284" cy="237" r="6"/></g><g data-s="3"><circle class="pt key" cx="249" cy="237" r="6"/></g><text class="tx" x="60" y="304" data-s="3">잘못 찍힌 점 하나(8)는 빔이 네 번 더 지나가면 8 → 5 → 2 → −1 → −4, 빈 공간이 됩니다.</text></svg></div><div class="ve-player"><ol class="ve-cap"><li data-n="1/3">빔이 지나간 칸에서 3을 뺍니다. 드론에서 12 m까지만 합니다.</li><li data-n="2/3">빔이 맞은 칸에 8을 더합니다. 20 m보다 먼 점은 버립니다.</li><li data-n="3/3">값이 8 이상이면 바위, −3 이하면 빈 공간, 그 사이는 모름입니다.</li></ol><button data-go="-1" aria-label="이전">‹</button><button data-play>재생</button><input type="range" aria-label="단계"><button data-go="1" aria-label="다음">›</button></div>
+<figcaption><span class="fig-n">Fig. 4</span>한 번 본 것을 확정하지 않고 점수로 쌓습니다. 그래서 먼지가 만든 가짜 점이 저절로 지워집니다.</figcaption></figure>
+<div class="snip"><p class="where">agents/team1.py 232–236줄 · 지도에 더하기</p><pre><code>for c, step in ((cells[:len(free_pts)], -L_MISS), (cells[len(free_pts):], L_HIT)):
+    if len(c) == 0:
+        continue
+    u = np.unique(np.ravel_multi_index((c - self.c0).T, self.L.shape))
+    flat[u] = np.clip(flat[u].astype(np.int16) + step, L_MIN, L_MAX).astype(np.int8)</code></pre></div>
+<p>이 방식을 log-odds 점유 격자라고 합니다. <code>L_HIT = 8</code>, <code>L_MISS = 3</code> <span class="ln">54줄</span>이 더하고 빼는 값입니다. 바닥 1 m 안에서는 0.8 m보다 가까운 점을 먼지로 보고 아예 쓰지 않습니다.</p>
+<p>드론은 <b>2 m마다 빵부스러기</b>(<code>crumbs</code>)도 남깁니다. 지나온 길의 기록이며, 멀리 있는 목표로 되돌아갈 때와 귀환이 막혔을 때 씁니다.</p>
+</section>
+
+<section id="goal"><p class="ve-label">목표 고르기 · Window, _remember, _plan</p><h2>아는 곳과 모르는 곳의 경계로 갑니다</h2>
+<p>계획할 때마다 드론 둘레 40 × 40 × 16 m를 잘라 봅니다. 이것이 <code>Window</code>이고 81 × 81 × 33칸입니다.</p>
+<figure id="win"><div class="frame"><svg class="ve-svg" viewBox="0 0 930 500" aria-label="칸마다 바위, 모름, 좁음, 갈 수 있음, 프런티어로 나눈 예시" role="img" style="--ve-min: 798px"><rect class="v-unk" x="20" y="34" width="28" height="28"/><rect class="v-unk" x="50" y="34" width="28" height="28"/><rect class="v-unk" x="80" y="34" width="28" height="28"/><rect class="v-unk" x="110" y="34" width="28" height="28"/><rect class="v-unk" x="140" y="34" width="28" height="28"/><rect class="v-unk" x="170" y="34" width="28" height="28"/><rect class="v-unk" x="200" y="34" width="28" height="28"/><rect class="v-unk" x="230" y="34" width="28" height="28"/><rect class="v-unk" x="260" y="34" width="28" height="28"/><rect class="v-unk" x="290" y="34" width="28" height="28"/><rect class="v-unk" x="320" y="34" width="28" height="28"/><rect class="v-unk" x="350" y="34" width="28" height="28"/><rect class="v-unk" x="380" y="34" width="28" height="28"/><rect class="v-unk" x="410" y="34" width="28" height="28"/><rect class="v-unk" x="440" y="34" width="28" height="28"/><rect class="v-unk" x="470" y="34" width="28" height="28"/><rect class="v-unk" x="500" y="34" width="28" height="28"/><rect class="v-unk" x="530" y="34" width="28" height="28"/><rect class="v-unk" x="560" y="34" width="28" height="28"/><rect class="v-unk" x="590" y="34" width="28" height="28"/><rect class="v-unk" x="620" y="34" width="28" height="28"/><rect class="v-unk" x="650" y="34" width="28" height="28"/><rect class="v-unk" x="20" y="64" width="28" height="28"/><rect class="v-unk" x="50" y="64" width="28" height="28"/><rect class="v-rock" x="80" y="64" width="28" height="28"/><rect class="v-rock" x="110" y="64" width="28" height="28"/><rect class="v-rock" x="140" y="64" width="28" height="28"/><rect class="v-rock" x="170" y="64" width="28" height="28"/><rect class="v-rock" x="200" y="64" width="28" height="28"/><rect class="v-rock" x="230" y="64" width="28" height="28"/><rect class="v-rock" x="260" y="64" width="28" height="28"/><rect class="v-rock" x="290" y="64" width="28" height="28"/><rect class="v-rock" x="320" y="64" width="28" height="28"/><rect class="v-rock" x="350" y="64" width="28" height="28"/><rect class="v-unk" x="380" y="64" width="28" height="28"/><rect class="v-unk" x="410" y="64" width="28" height="28"/><rect class="v-unk" x="440" y="64" width="28" height="28"/><rect class="v-unk" x="470" y="64" width="28" height="28"/><rect class="v-unk" x="500" y="64" width="28" height="28"/><rect class="v-unk" x="530" y="64" width="28" height="28"/><rect class="v-unk" x="560" y="64" width="28" height="28"/><rect class="v-unk" x="590" y="64" width="28" height="28"/><rect class="v-unk" x="620" y="64" width="28" height="28"/><rect class="v-unk" x="650" y="64" width="28" height="28"/><rect class="v-unk" x="20" y="94" width="28" height="28"/><rect class="v-rock" x="50" y="94" width="28" height="28"/><rect class="v-near" x="80" y="94" width="28" height="28"/><rect class="v-near" x="110" y="94" width="28" height="28"/><rect class="v-near" x="140" y="94" width="28" height="28"/><rect class="v-near" x="170" y="94" width="28" height="28"/><rect class="v-near" x="200" y="94" width="28" height="28"/><rect class="v-near" x="230" y="94" width="28" height="28"/><rect class="v-near" x="260" y="94" width="28" height="28"/><rect class="v-near" x="290" y="94" width="28" height="28"/><rect class="v-near" x="320" y="94" width="28" height="28"/><rect class="v-near" x="350" y="94" width="28" height="28"/><rect class="v-rock" x="380" y="94" width="28" height="28"/><rect class="v-rock" x="410" y="94" width="28" height="28"/><rect class="v-rock" x="440" y="94" width="28" height="28"/><rect class="v-rock" x="470" y="94" width="28" height="28"/><rect class="v-rock" x="500" y="94" width="28" height="28"/><rect class="v-rock" x="530" y="94" width="28" height="28"/><rect class="v-rock" x="560" y="94" width="28" height="28"/><rect class="v-rock" x="590" y="94" width="28" height="28"/><rect class="v-rock" x="620" y="94" width="28" height="28"/><rect class="v-rock" x="650" y="94" width="28" height="28"/><rect class="v-unk" x="20" y="124" width="28" height="28"/><rect class="v-rock" x="50" y="124" width="28" height="28"/><rect class="v-near" x="80" y="124" width="28" height="28"/><rect class="v-pas" x="110" y="124" width="28" height="28"/><rect class="v-pas" x="140" y="124" width="28" height="28"/><rect class="v-pas" x="170" y="124" width="28" height="28"/><rect class="v-pas" x="200" y="124" width="28" height="28"/><rect class="v-pas" x="230" y="124" width="28" height="28"/><rect class="v-pas" x="260" y="124" width="28" height="28"/><rect class="v-pas" x="290" y="124" width="28" height="28"/><rect class="v-pas" x="320" y="124" width="28" height="28"/><rect class="v-near" x="350" y="124" width="28" height="28"/><rect class="v-near" x="380" y="124" width="28" height="28"/><rect class="v-near" x="410" y="124" width="28" height="28"/><rect class="v-near" x="440" y="124" width="28" height="28"/><rect class="v-near" x="470" y="124" width="28" height="28"/><rect class="v-near" x="500" y="124" width="28" height="28"/><rect class="v-near" x="530" y="124" width="28" height="28"/><rect class="v-near" x="560" y="124" width="28" height="28"/><rect class="v-near" x="590" y="124" width="28" height="28"/><rect class="v-near" x="620" y="124" width="28" height="28"/><rect class="v-near" x="650" y="124" width="28" height="28"/><rect class="v-unk" x="20" y="154" width="28" height="28"/><rect class="v-rock" x="50" y="154" width="28" height="28"/><rect class="v-near" x="80" y="154" width="28" height="28"/><rect class="v-pas" x="110" y="154" width="28" height="28"/><rect class="v-pas" x="140" y="154" width="28" height="28"/><rect class="v-pas" x="170" y="154" width="28" height="28"/><rect class="v-pas" x="200" y="154" width="28" height="28"/><rect class="v-pas" x="230" y="154" width="28" height="28"/><rect class="v-pas" x="260" y="154" width="28" height="28"/><rect class="v-pas" x="290" y="154" width="28" height="28"/><rect class="v-pas" x="320" y="154" width="28" height="28"/><rect class="v-near" x="350" y="154" width="28" height="28"/><rect class="v-near" x="380" y="154" width="28" height="28"/><rect class="v-near" x="410" y="154" width="28" height="28"/><rect class="v-near" x="440" y="154" width="28" height="28"/><rect class="v-unk" x="470" y="154" width="28" height="28"/><rect class="v-near" x="500" y="154" width="28" height="28"/><rect class="v-near" x="530" y="154" width="28" height="28"/><rect class="v-unk" x="560" y="154" width="28" height="28"/><rect class="v-fr" x="590" y="154" width="28" height="28"/><rect class="v-pas" x="620" y="154" width="28" height="28"/><rect class="v-fr" x="650" y="154" width="28" height="28"/><rect class="v-unk" x="20" y="184" width="28" height="28"/><rect class="v-rock" x="50" y="184" width="28" height="28"/><rect class="v-near" x="80" y="184" width="28" height="28"/><rect class="v-pas" x="110" y="184" width="28" height="28"/><rect class="v-pas" x="140" y="184" width="28" height="28"/><rect class="v-pas" x="170" y="184" width="28" height="28"/><rect class="v-pas" x="200" y="184" width="28" height="28"/><rect class="v-pas" x="230" y="184" width="28" height="28"/><rect class="v-pas" x="260" y="184" width="28" height="28"/><rect class="v-pas" x="290" y="184" width="28" height="28"/><rect class="v-near" x="320" y="184" width="28" height="28"/><rect class="v-near" x="350" y="184" width="28" height="28"/><rect class="v-rock" x="380" y="184" width="28" height="28"/><rect class="v-rock" x="410" y="184" width="28" height="28"/><rect class="v-rock" x="440" y="184" width="28" height="28"/><rect class="v-rock" x="470" y="184" width="28" height="28"/><rect class="v-rock" x="500" y="184" width="28" height="28"/><rect class="v-near" x="530" y="184" width="28" height="28"/><rect class="v-near" x="560" y="184" width="28" height="28"/><rect class="v-pas" x="590" y="184" width="28" height="28"/><rect class="v-pas" x="620" y="184" width="28" height="28"/><rect class="v-fr" x="650" y="184" width="28" height="28"/><rect class="v-unk" x="20" y="214" width="28" height="28"/><rect class="v-rock" x="50" y="214" width="28" height="28"/><rect class="v-near" x="80" y="214" width="28" height="28"/><rect class="v-pas" x="110" y="214" width="28" height="28"/><rect class="v-pas" x="140" y="214" width="28" height="28"/><rect class="v-pas" x="170" y="214" width="28" height="28"/><rect class="v-pas" x="200" y="214" width="28" height="28"/><rect class="v-pas" x="230" y="214" width="28" height="28"/><rect class="v-pas" x="260" y="214" width="28" height="28"/><rect class="v-pas" x="290" y="214" width="28" height="28"/><rect class="v-near" x="320" y="214" width="28" height="28"/><rect class="v-rock" x="350" y="214" width="28" height="28"/><rect class="v-rock" x="380" y="214" width="28" height="28"/><rect class="v-unk" x="410" y="214" width="28" height="28"/><rect class="v-unk" x="440" y="214" width="28" height="28"/><rect class="v-unk" x="470" y="214" width="28" height="28"/><rect class="v-rock" x="500" y="214" width="28" height="28"/><rect class="v-rock" x="530" y="214" width="28" height="28"/><rect class="v-near" x="560" y="214" width="28" height="28"/><rect class="v-pas" x="590" y="214" width="28" height="28"/><rect class="v-pas" x="620" y="214" width="28" height="28"/><rect class="v-fr" x="650" y="214" width="28" height="28"/><rect class="v-unk" x="20" y="244" width="28" height="28"/><rect class="v-rock" x="50" y="244" width="28" height="28"/><rect class="v-near" x="80" y="244" width="28" height="28"/><rect class="v-pas" x="110" y="244" width="28" height="28"/><rect class="v-pas" x="140" y="244" width="28" height="28"/><rect class="v-pas" x="170" y="244" width="28" height="28"/><rect class="v-pas" x="200" y="244" width="28" height="28"/><rect class="v-pas" x="230" y="244" width="28" height="28"/><rect class="v-pas" x="260" y="244" width="28" height="28"/><rect class="v-pas" x="290" y="244" width="28" height="28"/><rect class="v-near" x="320" y="244" width="28" height="28"/><rect class="v-rock" x="350" y="244" width="28" height="28"/><rect class="v-unk" x="380" y="244" width="28" height="28"/><rect class="v-unk" x="410" y="244" width="28" height="28"/><rect class="v-unk" x="440" y="244" width="28" height="28"/><rect class="v-unk" x="470" y="244" width="28" height="28"/><rect class="v-unk" x="500" y="244" width="28" height="28"/><rect class="v-rock" x="530" y="244" width="28" height="28"/><rect class="v-near" x="560" y="244" width="28" height="28"/><rect class="v-pas" x="590" y="244" width="28" height="28"/><rect class="v-pas" x="620" y="244" width="28" height="28"/><rect class="v-fr" x="650" y="244" width="28" height="28"/><rect class="v-unk" x="20" y="274" width="28" height="28"/><rect class="v-rock" x="50" y="274" width="28" height="28"/><rect class="v-near" x="80" y="274" width="28" height="28"/><rect class="v-pas" x="110" y="274" width="28" height="28"/><rect class="v-pas" x="140" y="274" width="28" height="28"/><rect class="v-pas" x="170" y="274" width="28" height="28"/><rect class="v-pas" x="200" y="274" width="28" height="28"/><rect class="v-pas" x="230" y="274" width="28" height="28"/><rect class="v-pas" x="260" y="274" width="28" height="28"/><rect class="v-pas" x="290" y="274" width="28" height="28"/><rect class="v-near" x="320" y="274" width="28" height="28"/><rect class="v-rock" x="350" y="274" width="28" height="28"/><rect class="v-unk" x="380" y="274" width="28" height="28"/><rect class="v-unk" x="410" y="274" width="28" height="28"/><rect class="v-unk" x="440" y="274" width="28" height="28"/><rect class="v-unk" x="470" y="274" width="28" height="28"/><rect class="v-unk" x="500" y="274" width="28" height="28"/><rect class="v-rock" x="530" y="274" width="28" height="28"/><rect class="v-near" x="560" y="274" width="28" height="28"/><rect class="v-near" x="590" y="274" width="28" height="28"/><rect class="v-near" x="620" y="274" width="28" height="28"/><rect class="v-near" x="650" y="274" width="28" height="28"/><rect class="v-unk" x="20" y="304" width="28" height="28"/><rect class="v-rock" x="50" y="304" width="28" height="28"/><rect class="v-near" x="80" y="304" width="28" height="28"/><rect class="v-pas" x="110" y="304" width="28" height="28"/><rect class="v-pas" x="140" y="304" width="28" height="28"/><rect class="v-pas" x="170" y="304" width="28" height="28"/><rect class="v-pas" x="200" y="304" width="28" height="28"/><rect class="v-pas" x="230" y="304" width="28" height="28"/><rect class="v-pas" x="260" y="304" width="28" height="28"/><rect class="v-pas" x="290" y="304" width="28" height="28"/><rect class="v-near" x="320" y="304" width="28" height="28"/><rect class="v-rock" x="350" y="304" width="28" height="28"/><rect class="v-rock" x="380" y="304" width="28" height="28"/><rect class="v-rock" x="410" y="304" width="28" height="28"/><rect class="v-rock" x="440" y="304" width="28" height="28"/><rect class="v-rock" x="470" y="304" width="28" height="28"/><rect class="v-rock" x="500" y="304" width="28" height="28"/><rect class="v-rock" x="530" y="304" width="28" height="28"/><rect class="v-rock" x="560" y="304" width="28" height="28"/><rect class="v-rock" x="590" y="304" width="28" height="28"/><rect class="v-rock" x="620" y="304" width="28" height="28"/><rect class="v-unk" x="650" y="304" width="28" height="28"/><rect class="v-unk" x="20" y="334" width="28" height="28"/><rect class="v-rock" x="50" y="334" width="28" height="28"/><rect class="v-near" x="80" y="334" width="28" height="28"/><rect class="v-near" x="110" y="334" width="28" height="28"/><rect class="v-pas" x="140" y="334" width="28" height="28"/><rect class="v-pas" x="170" y="334" width="28" height="28"/><rect class="v-pas" x="200" y="334" width="28" height="28"/><rect class="v-pas" x="230" y="334" width="28" height="28"/><rect class="v-pas" x="260" y="334" width="28" height="28"/><rect class="v-pas" x="290" y="334" width="28" height="28"/><rect class="v-near" x="320" y="334" width="28" height="28"/><rect class="v-near" x="350" y="334" width="28" height="28"/><rect class="v-rock" x="380" y="334" width="28" height="28"/><rect class="v-unk" x="410" y="334" width="28" height="28"/><rect class="v-unk" x="440" y="334" width="28" height="28"/><rect class="v-unk" x="470" y="334" width="28" height="28"/><rect class="v-unk" x="500" y="334" width="28" height="28"/><rect class="v-unk" x="530" y="334" width="28" height="28"/><rect class="v-unk" x="560" y="334" width="28" height="28"/><rect class="v-unk" x="590" y="334" width="28" height="28"/><rect class="v-unk" x="620" y="334" width="28" height="28"/><rect class="v-unk" x="650" y="334" width="28" height="28"/><rect class="v-unk" x="20" y="364" width="28" height="28"/><rect class="v-rock" x="50" y="364" width="28" height="28"/><rect class="v-rock" x="80" y="364" width="28" height="28"/><rect class="v-near" x="110" y="364" width="28" height="28"/><rect class="v-near" x="140" y="364" width="28" height="28"/><rect class="v-pas" x="170" y="364" width="28" height="28"/><rect class="v-pas" x="200" y="364" width="28" height="28"/><rect class="v-pas" x="230" y="364" width="28" height="28"/><rect class="v-pas" x="260" y="364" width="28" height="28"/><rect class="v-pas" x="290" y="364" width="28" height="28"/><rect class="v-pas" x="320" y="364" width="28" height="28"/><rect class="v-near" x="350" y="364" width="28" height="28"/><rect class="v-rock" x="380" y="364" width="28" height="28"/><rect class="v-unk" x="410" y="364" width="28" height="28"/><rect class="v-unk" x="440" y="364" width="28" height="28"/><rect class="v-unk" x="470" y="364" width="28" height="28"/><rect class="v-unk" x="500" y="364" width="28" height="28"/><rect class="v-unk" x="530" y="364" width="28" height="28"/><rect class="v-unk" x="560" y="364" width="28" height="28"/><rect class="v-unk" x="590" y="364" width="28" height="28"/><rect class="v-unk" x="620" y="364" width="28" height="28"/><rect class="v-unk" x="650" y="364" width="28" height="28"/><rect class="v-unk" x="20" y="394" width="28" height="28"/><rect class="v-unk" x="50" y="394" width="28" height="28"/><rect class="v-unk" x="80" y="394" width="28" height="28"/><rect class="v-rock" x="110" y="394" width="28" height="28"/><rect class="v-near" x="140" y="394" width="28" height="28"/><rect class="v-pas" x="170" y="394" width="28" height="28"/><rect class="v-pas" x="200" y="394" width="28" height="28"/><rect class="v-pas" x="230" y="394" width="28" height="28"/><rect class="v-pas" x="260" y="394" width="28" height="28"/><rect class="v-pas" x="290" y="394" width="28" height="28"/><rect class="v-pas" x="320" y="394" width="28" height="28"/><rect class="v-near" x="350" y="394" width="28" height="28"/><rect class="v-unk" x="380" y="394" width="28" height="28"/><rect class="v-unk" x="410" y="394" width="28" height="28"/><rect class="v-unk" x="440" y="394" width="28" height="28"/><rect class="v-unk" x="470" y="394" width="28" height="28"/><rect class="v-unk" x="500" y="394" width="28" height="28"/><rect class="v-unk" x="530" y="394" width="28" height="28"/><rect class="v-unk" x="560" y="394" width="28" height="28"/><rect class="v-unk" x="590" y="394" width="28" height="28"/><rect class="v-unk" x="620" y="394" width="28" height="28"/><rect class="v-unk" x="650" y="394" width="28" height="28"/><rect class="v-unk" x="20" y="424" width="28" height="28"/><rect class="v-unk" x="50" y="424" width="28" height="28"/><rect class="v-unk" x="80" y="424" width="28" height="28"/><rect class="v-rock" x="110" y="424" width="28" height="28"/><rect class="v-near" x="140" y="424" width="28" height="28"/><rect class="v-near" x="170" y="424" width="28" height="28"/><rect class="v-pas" x="200" y="424" width="28" height="28"/><rect class="v-pas" x="230" y="424" width="28" height="28"/><rect class="v-pas" x="260" y="424" width="28" height="28"/><rect class="v-pas" x="290" y="424" width="28" height="28"/><rect class="v-fr" x="320" y="424" width="28" height="28"/><rect class="v-unk" x="350" y="424" width="28" height="28"/><rect class="v-unk" x="380" y="424" width="28" height="28"/><rect class="v-unk" x="410" y="424" width="28" height="28"/><rect class="v-unk" x="440" y="424" width="28" height="28"/><rect class="v-unk" x="470" y="424" width="28" height="28"/><rect class="v-unk" x="500" y="424" width="28" height="28"/><rect class="v-unk" x="530" y="424" width="28" height="28"/><rect class="v-unk" x="560" y="424" width="28" height="28"/><rect class="v-unk" x="590" y="424" width="28" height="28"/><rect class="v-unk" x="620" y="424" width="28" height="28"/><rect class="v-unk" x="650" y="424" width="28" height="28"/><rect class="v-unk" x="20" y="454" width="28" height="28"/><rect class="v-unk" x="50" y="454" width="28" height="28"/><rect class="v-unk" x="80" y="454" width="28" height="28"/><rect class="v-rock" x="110" y="454" width="28" height="28"/><rect class="v-rock" x="140" y="454" width="28" height="28"/><rect class="v-near" x="170" y="454" width="28" height="28"/><rect class="v-fr" x="200" y="454" width="28" height="28"/><rect class="v-fr" x="230" y="454" width="28" height="28"/><rect class="v-fr" x="260" y="454" width="28" height="28"/><rect class="v-fr" x="290" y="454" width="28" height="28"/><rect class="v-fr" x="320" y="454" width="28" height="28"/><rect class="v-unk" x="350" y="454" width="28" height="28"/><rect class="v-unk" x="380" y="454" width="28" height="28"/><rect class="v-unk" x="410" y="454" width="28" height="28"/><rect class="v-unk" x="440" y="454" width="28" height="28"/><rect class="v-unk" x="470" y="454" width="28" height="28"/><rect class="v-unk" x="500" y="454" width="28" height="28"/><rect class="v-unk" x="530" y="454" width="28" height="28"/><rect class="v-unk" x="560" y="454" width="28" height="28"/><rect class="v-unk" x="590" y="454" width="28" height="28"/><rect class="v-unk" x="620" y="454" width="28" height="28"/><rect class="v-unk" x="650" y="454" width="28" height="28"/><circle class="pt key" cx="184" cy="258" r="9"/><text class="tx halo" x="200" y="264">드론</text><rect class="v-rock" x="720" y="60" width="28" height="28"/><text class="tx" x="762" y="72">바위</text><text class="td" x="762" y="92">값 8 이상</text><rect class="v-unk" x="720" y="122" width="28" height="28"/><text class="tx" x="762" y="134">모름</text><text class="td" x="762" y="154">아직 안 본 칸</text><rect class="v-near" x="720" y="184" width="28" height="28"/><text class="tx" x="762" y="196">너무 좁음</text><text class="td" x="762" y="216">바위 중심 0.75 m 안</text><rect class="v-pas" x="720" y="246" width="28" height="28"/><text class="tx" x="762" y="258">갈 수 있음</text><text class="td" x="762" y="278">빈 칸이고 여유 있음</text><rect class="v-fr" x="720" y="308" width="28" height="28"/><text class="tx" x="762" y="320">프런티어</text><text class="td" x="762" y="340">갈 수 있고 옆이 모름</text></svg></div><figcaption><span class="fig-n">Fig. 5</span>주황 칸이 프런티어입니다. 갈 수 있는 칸 중 옆이 ‘모름’인 곳이며, 그쪽으로 가면 지도가 넓어집니다. 예시 지도에 코드와 같은 규칙을 적용했습니다.</figcaption></figure>
+<div class="snip"><p class="where">agents/team1.py 348–354줄 · 프런티어 찾기</p><pre><code>pas = free &amp; (self.clear &gt;= CLEAR_V)
+pas[[0, -1], :, :] = pas[:, [0, -1], :] = pas[:, :, [0, -1]] = False   # keep searches inside
+self.pas = pas
+# frontier: passable with an unknown neighbour beside it
+fr = np.zeros_like(pas)
+for d in NB6[:4]:                 # sideways only: straight above/below is the LiDAR&#x27;s blind cone
+    fr |= np.roll(unknown, tuple(-d), axis=(0, 1, 2))</code></pre></div>
+<p>위아래가 모름인 칸은 프런티어로 치지 않습니다. 바로 위와 아래는 LiDAR가 원래 못 보는 곳이기 때문입니다.</p>
+<h3>목표는 세 순서로 정합니다</h3>
+<ol><li><b>생존자 자리</b>가 창 안에서 닿으면 그곳으로 갑니다.</li><li><b>수색</b>할 때면 새로 볼 바닥이 많은 자리로 갑니다(오차 20).</li><li>둘 다 아니면 <b>프런티어</b> 중 점수가 가장 낮은 곳으로 갑니다.</li></ol>
+<h3>프런티어 점수 = 가는 비용 + 남은 거리 + 벌점</h3>
+<figure id="score"><div class="frame"><div class="calc"><div id="ctl"></div><div><div id="bars"></div><p class="tot">점수 <b id="tot"></b>: 낮을수록 먼저 갑니다.</p></div></div></div>
+<figcaption><span class="fig-n">Fig. 6</span>값을 움직이면 프런티어 하나의 점수가 어떻게 만들어지는지 볼 수 있습니다. 시작값은 설명용이고 계산식은 <code>_plan</code>과 같습니다(체류, 막다른 길 벌점은 뺐습니다).</figcaption></figure>
+<script>
+(()=>{const C=[["c","거기까지 가는 비용 (m)",0,80,15],["d","생존자까지 수평 거리 (m)",0,280,120],["z","생존자와 높이 차이 (m)",0,25,6],["h","바닥에서 높이 (m)",1,12,2],["n","3 m 안 프런티어 칸 수",1,60,40],["p","드론과의 거리 (m)",3,30,12]];
+const ctl=document.getElementById("ctl"),V={};
+for(const [k,t,a,b,v] of C){const l=document.createElement("label");l.innerHTML=`<span>${t}</span><output></output><input type="range" min="${a}" max="${b}" value="${v}" aria-label="${t}">`;ctl.append(l);const i=l.querySelector("input");V[k]=i;i.oninput=go}
+function model(v){const near=Math.min(1,Math.max(0,(200-v.d)/50)),w=1+4*near;return [["가는 비용",v.c],["남은 거리",Math.hypot(v.d,w*v.z)],["천장 쪽 벌점",2*Math.max(0,v.h-3)],["좁은 틈 벌점",10*Math.max(0,1-v.n/30)],["너무 가까움",10*Math.max(0,6-v.p)]]}
+function go(){const v={};for(const k in V){v[k]=+V[k].value;V[k].previousElementSibling.textContent=V[k].value}
+const r=model(v),s=r.reduce((a,b)=>a+b[1],0);document.getElementById("bars").innerHTML=r.map(([t,x])=>`<div class="sb"><span>${t}</span><i style="transform:scaleX(${Math.min(1,x/300)})"></i><b>${x.toFixed(1)}</b></div>`).join("");document.getElementById("tot").textContent=s.toFixed(1)}
+go()})();
+</script>
+<div class="snip"><p class="where">agents/team1.py 768–776줄 · 실제 점수 계산</p><pre><code>s = c + self._aim_dist(p, aim) + FLOOR_W * max(0.0, e[&quot;h&quot;] - FLOOR_OK_M)
+s += IG_W * max(0.0, 1.0 - e.get(&quot;n&quot;, IG_N) / IG_N)   # a crevice, not a passage mouth
+if np.linalg.norm(p - self.target) &gt; self._search_r() + DWELL_R:   # not where the survivor is
+    near_t = float(dw_t[np.linalg.norm(dw_c - p, axis=1) &lt; DWELL_R].sum())
+    s += DWELL_W * max(0.0, near_t - DWELL_S)
+    if self.stall_s &gt; STALL_S and self.near_d &gt; STALL_MIN_M and (
+            np.hypot(*(p - self.target)[:2]) &gt; self.near_d + STALL_FAR_M
+            or np.linalg.norm(np.array(self.stall_trail) - p, axis=1).min() &lt; DWELL_R):
+        s += STALL_W * (self.stall_s - STALL_S)</code></pre></div>
+<div class="ve-table"><table><thead><tr><th>항목</th><th>왜 있나</th><th>값</th></tr></thead><tbody>
+<tr><td>높이 차이</td><td>동굴은 층으로 되어 있어, 생존자 근처에서는 높이가 맞는 길이 중요합니다</td><td>수평 150 m 안 5배, 200 m 밖 1배</td></tr>
+<tr><td>천장 쪽 벌점</td><td>높은 프런티어는 대개 LiDAR가 못 본 천장입니다</td><td>3 m 넘으면 1 m에 +2</td></tr>
+<tr><td>좁은 틈 벌점</td><td>주변에 프런티어가 적으면 통로가 아니라 바위틈입니다</td><td>최대 +10</td></tr>
+<tr><td>체류 벌점</td><td>한 방을 맴돌지 않게 합니다</td><td>60초 뒤부터 1초에 +0.5</td></tr>
+<tr><td>막다른 길 벌점</td><td>생존자에게 가까워지지 않으면 다른 길을 찾습니다</td><td>30초 뒤부터 1초에 +1</td></tr>
+<tr><td>가까운 목표 벌점</td><td>바로 옆 목표를 잡아 멈췄다 가는 일을 막습니다</td><td>6 m 안이면 1 m에 +10</td></tr></tbody></table></div>
+<p><b>목표는 쉽게 바꾸지 않습니다.</b> 새 목표의 점수가 5 이상 낮을 때만 바꿉니다(<span class="ln">69줄</span> <code>HYST_M</code>). 8초 동안 가까워지지 못하면 그 목표를 포기하고 다시 고르지 않습니다.</p>
+</section>
+
+<section id="path"><p class="ve-label">경로 · time_search, straighten</p><h2>가장 짧은 길이 아니라 가장 빨리 나는 길을 고릅니다</h2>
+<figure id="pathf"><div class="frame"><svg class="ve-svg" viewBox="0 0 900 330" aria-label="짧지만 좁은 길 6.0초, 길지만 넓은 길 4.0초" role="img" style="--ve-min: 772px"><path class="wall" d="M40 40H860M40 300H150V198H740V300H860"/><path class="wall" d="M150 140H740V172H150z"/><path class="pa slow" d="M90 185H800"/><path class="pa best" d="M90 185L140 92H750L800 185"/><circle class="pt" cx="90" cy="185" r="7"/><text class="tx" x="60" y="218">출발</text><circle class="pt key" cx="800" cy="185" r="7"/><text class="tx" x="782" y="218">도착</text><text class="tx" x="340" y="80">넓은 길 12 m: 12 ÷ 3 = 4.0초</text><text class="td" x="340" y="232">좁은 길 10 m: 10 ÷ 3 × 1.8 = 6.0초</text></svg></div><figcaption><span class="fig-n">Fig. 7</span>바위와 0.75 m로 가까우면 시간을 1.8배로 셉니다. 그래서 조금 돌더라도 넓은 길이 이깁니다. 설명용 예시입니다.</figcaption></figure>
+<div class="snip"><p class="where">agents/team1.py 268–274줄 · 한 칸을 지나는 시간</p><pre><code>def slowdown(clear):
+    return np.interp(np.asarray(clear) * RES, SLOW_M, SLOW_X)
+
+
+def leg_time(d):
+    d = np.asarray(d, float)
+    return np.maximum(np.hypot(d[..., 0], d[..., 1]) / T_VXY, np.abs(d[..., 2]) / T_VZ)</code></pre></div>
+<p>수평 3 m/s와 수직 1.2 m/s 중 오래 걸리는 쪽이 그 구간의 시간입니다. 바위에서 1.75 m 넘게 떨어지면 배수는 1입니다. 이 시간을 비용으로 <b>다익스트라</b>를 한 번 돌리면 창 안 모든 칸까지의 시간이 나옵니다.</p>
+<p>격자 경로는 계단 모양입니다. <code>straighten</code>이 중간 점을 빼서 곧게 폅니다. 단, 직선이 막히지 않고 더 느리지도 않을 때만 뺍니다.</p>
+</section>
+
+<section id="ctrl"><p class="ve-label">비행 제어 · _carrot, _limit, step</p><h2>경로를 따라가되, 마지막 결정은 지금 보이는 바위가 합니다</h2>
+<figure class="ve-steps" id="pipe"><div class="frame"><svg class="ve-svg ve-flow" style="--min: 600px; --max: 910px" viewBox="0 0 700 216" role="img" aria-label="속도 명령이 여섯 단계를 차례로 지난다"><g><path class="ve-e" data-s="2" pathLength="1" d="M156 48H280"/><text class="ve-el" data-s="2" x="218" y="39">속도</text></g><g><path class="ve-e" data-s="3" pathLength="1" d="M420 48H544"/><text class="ve-el" data-s="3" x="482" y="39">속도</text></g><g><path class="ve-e" data-s="5" pathLength="1" d="M544 168H420"/><text class="ve-el" data-s="5" x="482" y="159">속도</text></g><g><path class="ve-e" data-s="6" pathLength="1" d="M280 168H156"/><text class="ve-el" data-s="6" x="218" y="159">속도</text></g><g><path class="ve-e" data-s="4" pathLength="1" d="M614 80V136"/><text class="ve-el r" data-s="4" x="622" y="113">속도</text></g><circle class="ve-tok" data-s="2" r="5" style="offset-path: path('M156 48H280')"/><circle class="ve-tok" data-s="3" r="5" style="offset-path: path('M420 48H544')"/><circle class="ve-tok" data-s="5" r="5" style="offset-path: path('M544 168H420')"/><circle class="ve-tok" data-s="6" r="5" style="offset-path: path('M280 168H156')"/><circle class="ve-tok" data-s="4" r="5" style="offset-path: path('M614 80V136')"/><g class="ve-n" data-s="1" transform="translate(16 16)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">당근점</text><text class="sub" x="70" y="46">KP × 거리</text></g><g class="ve-n" data-s="2" transform="translate(280 16)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">꺾임</text><text class="sub" x="70" y="46">_corner_limit</text></g><g class="ve-n is-key" data-s="3" transform="translate(544 16)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">앞 바위</text><text class="sub" x="70" y="46">_limit</text></g><g class="ve-n" data-s="4" transform="translate(544 136)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">옆 바위</text><text class="sub" x="70" y="46">_limit</text></g><g class="ve-n" data-s="5" transform="translate(280 136)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">좁은 곳</text><text class="sub" x="70" y="46">2 m/s</text></g><g class="ve-n" data-s="6" transform="translate(16 136)"><rect class="sh" width="140" height="64" rx="6"/><text x="70" y="25">위아래</text><text class="sub" x="70" y="46">수직 규칙</text></g></svg></div><div class="ve-player"><ol class="ve-cap"><li data-n="1/6">경로 4 m 앞의 점을 향합니다. 속도 = 0.8 × 거리.</li><li data-n="2/6">25°보다 크게 꺾이면 미리 늦춥니다.</li><li data-n="3/6">멈출 수 있는 속도까지 줄입니다.</li><li data-n="4/6">바위로 다가가는 속도만 깎고, 0.5 m 안이면 밀어냅니다.</li><li data-n="5/6">바위가 1 m 안이면 수평 속도를 2 m/s로 제한합니다.</li><li data-n="6/6">천장과 바닥 규칙이 수직 속도를 마지막으로 정합니다.</li></ol><button data-go="-1" aria-label="이전">‹</button><button data-play>재생</button><input type="range" aria-label="단계"><button data-go="1" aria-label="다음">›</button></div><figcaption><span class="fig-n">Fig. 8</span>속도 명령은 여섯 단계를 차례로 지나며 점점 안전한 쪽으로 줄어듭니다.</figcaption></figure>
+<figure id="brake"><div class="frame"><svg class="ve-svg" viewBox="0 0 940 345" aria-label="앞 바위까지 거리에 따른 허용 속도와 드론 둘레의 세 구역" role="img" style="--ve-min: 806px"><path class="grid" d="M70 260H590"/><text class="td" x="44" y="265">0</text><path class="grid" d="M70 199H590"/><text class="td" x="44" y="204">1</text><path class="grid" d="M70 139H590"/><text class="td" x="44" y="144">2</text><path class="grid" d="M70 78H590"/><text class="td" x="44" y="83">3</text><text class="td mid" x="70" y="284">0 m</text><text class="td mid" x="200" y="284">1 m</text><text class="td mid" x="330" y="284">2 m</text><text class="td mid" x="460" y="284">3 m</text><text class="td mid" x="590" y="284">4 m</text><text class="td" x="40" y="36">허용 속도 (m/s)</text><path class="cv" d="M70.0 241.8L73.2 241.8L76.5 241.8L79.8 241.8L83.0 241.8L86.2 241.8L89.5 241.8L92.8 241.8L96.0 241.8L99.2 241.8L102.5 241.8L105.8 241.8L109.0 241.8L112.2 241.8L115.5 241.8L118.8 241.8L122.0 241.8L125.2 241.8L128.5 241.8L131.8 241.8L135.0 241.8L138.2 241.8L141.5 241.8L144.8 241.8L148.0 241.8L151.2 236.5L154.5 226.8L157.8 219.3L161.0 213.1L164.2 207.5L167.5 202.5L170.8 197.9L174.0 193.6L177.2 189.6L180.5 185.8L183.8 182.2L187.0 178.7L190.2 175.4L193.5 172.2L196.8 169.1L200.0 166.1L203.3 163.2L206.5 160.4L209.8 157.7L213.0 155.0L216.2 152.4L219.5 149.9L222.8 147.4L226.0 145.0L229.2 142.6L232.5 140.3L235.8 138.0L239.0 135.8L242.3 133.6L245.5 131.4L248.8 129.3L252.0 127.2L255.2 125.2L258.5 123.1L261.8 121.1L265.0 119.2L268.2 117.2L271.5 115.3L274.8 113.4L278.0 111.5L281.2 109.7L284.5 107.9L287.8 106.1L291.0 104.3L294.2 102.5L297.5 100.8L300.8 99.1L304.0 97.4L307.2 95.7L310.5 94.0L313.8 92.4L317.0 90.7L320.2 89.1L323.5 87.5L326.8 85.9L330.0 84.3L333.2 82.8L336.5 81.2L339.8 79.7L343.0 78.2L346.2 78.2L349.5 78.2L352.8 78.2L356.0 78.2L359.2 78.2L362.5 78.2L365.8 78.2L369.0 78.2L372.2 78.2L375.5 78.2L378.8 78.2L382.0 78.2L385.3 78.2L388.5 78.2L391.8 78.2L395.0 78.2L398.3 78.2L401.5 78.2L404.8 78.2L408.0 78.2L411.2 78.2L414.5 78.2L417.8 78.2L421.0 78.2L424.2 78.2L427.5 78.2L430.8 78.2L434.0 78.2L437.2 78.2L440.5 78.2L443.8 78.2L447.0 78.2L450.3 78.2L453.5 78.2L456.8 78.2L460.0 78.2L463.3 78.2L466.5 78.2L469.8 78.2L473.0 78.2L476.2 78.2L479.5 78.2L482.8 78.2L486.0 78.2L489.2 78.2L492.5 78.2L495.8 78.2L499.0 78.2L502.2 78.2L505.5 78.2L508.8 78.2L512.0 78.2L515.2 78.2L518.5 78.2L521.8 78.2L525.0 78.2L528.2 78.2L531.5 78.2L534.8 78.2L538.0 78.2L541.2 78.2L544.5 78.2L547.8 78.2L551.0 78.2L554.2 78.2L557.5 78.2L560.8 78.2L564.0 78.2L567.2 78.2L570.5 78.2L573.8 78.2L577.0 78.2L580.2 78.2L583.5 78.2L586.8 78.2L590.0 78.2"/><circle class="pt key" cx="343" cy="78" r="6"/><text class="tx" x="313" y="64">앞이 2.1 m 비면 3 m/s</text><text class="td" x="168" y="233">0.6 m 안: 0.3 m/s로 기어감</text><text class="td" x="250" y="310">진행 방향 바위까지 거리</text><circle class="z-y" cx="800" cy="150" r="100"/><circle class="z-t" cx="800" cy="150" r="84"/><circle class="z-r" cx="800" cy="150" r="42"/><circle class="pt key" cx="800" cy="150" r="7"/><circle class="z-y" cx="704" cy="276" r="8"/><text class="tx" x="722" y="281">1.2 m: 바위 쪽 속도 제한</text><circle class="z-t" cx="704" cy="302" r="8"/><text class="tx" x="722" y="307">1.0 m: 수평 2 m/s 이하</text><circle class="z-r" cx="704" cy="328" r="8"/><text class="tx" x="722" y="333">0.5 m: 바위에서 밀어냄</text></svg></div><figcaption><span class="fig-n">Fig. 9</span>앞 바위까지 거리로 속도를 정합니다. 앞이 2.1 m 이상 비어 있어야 최고 속도 3 m/s를 냅니다.</figcaption></figure>
+<div class="snip"><p class="where">agents/team1.py 1190–1192줄 · 앞 바위 제동</p><pre><code>vlim = max(0.3, min(VMAX, np.sqrt(2 * BRAKE_A * max(0.0, fwd - BRAKE_MARGIN))))
+if sp &gt; vlim:
+    v = v * (vlim / sp)</code></pre></div>
+<p>식은 물리의 제동 공식 v = √(2 × a × d)입니다. a는 감속도 3 m/s², d는 바위까지 거리에서 여유 0.6 m를 뺀 값입니다. <b>노랑 구역은 바위로 다가가는 속도만 깎습니다.</b> 벽과 나란히 나는 속도는 그대로라서 좁은 길에서도 느려지지 않습니다.</p>
+<h3>위아래는 따로 다룹니다</h3>
+<p>LiDAR는 기체 아래에 있어 위쪽을 보지 못합니다. 게다가 천장 0.8 m 안에서는 빨려 올라갑니다. 그래서 수직 속도에는 규칙이 따로 있습니다.</p>
+<figure id="vert"><div class="cases"><div class="case"><span class="chip warn">천천히</span><h3>위가 미확인</h3><svg class="ve-mini" viewBox="0 0 240 128" aria-hidden="true"><path class="unk" d="M10 14H230V44H10z"/><circle class="pt key" cx="120" cy="92" r="8"/><path class="arr" d="M120 78v-24m-6 8l6 -8l6 8"/></svg><p class="cs">0.3 m/s로만 상승 <span class="ln">150줄</span></p></div><div class="case"><span class="chip warn">내려감</span><h3>바로 위가 바위</h3><svg class="ve-mini" viewBox="0 0 240 128" aria-hidden="true"><path class="wall" d="M10 20H230"/><circle class="pt key" cx="120" cy="52" r="8"/><path class="arr" d="M120 66v34m-6 -8l6 8l6 -8"/></svg><p class="cs">0.4 m/s로 하강 <span class="ln">144줄</span></p></div><div class="case"><span class="chip warn">탈출</span><h3>천장에 빨려 올라감</h3><svg class="ve-mini" viewBox="0 0 240 128" aria-hidden="true"><path class="wall" d="M10 20H230"/><circle class="pt key" cx="120" cy="38" r="8"/><path class="arr" d="M120 52v56m-6 -8l6 8l6 -8"/></svg><p class="cs">1.2 m/s로 하강 <span class="ln">138줄</span></p></div><div class="case"><span class="chip warn">멈춤</span><h3>상승 중 바위가 다가옴</h3><svg class="ve-mini" viewBox="0 0 240 128" aria-hidden="true"><path class="wall" d="M130 10L200 60L230 60"/><circle class="pt key" cx="110" cy="84" r="8"/><path class="arr" d="M110 70v-14m-6 8l6 -8l6 8"/></svg><p class="cs">0.5 또는 0 m/s <span class="ln">146줄</span></p></div><div class="case"><span class="chip warn">띄움</span><h3>바닥이 너무 가까움</h3><svg class="ve-mini" viewBox="0 0 240 128" aria-hidden="true"><path class="wall" d="M10 112H230"/><circle class="pt key" cx="120" cy="92" r="8"/><path class="arr" d="M120 78v-24m-6 8l6 -8l6 8"/></svg><p class="cs">0.3 m/s로 상승 <span class="ln">137줄</span></p></div><div class="case"><span class="chip warn">높이 유지</span><h3>위가 뻥 뚫림</h3><svg class="ve-mini" viewBox="0 0 240 128" aria-hidden="true"><path class="wall" d="M10 112H230"/><circle class="pt key" cx="120" cy="60" r="8"/><path class="ax" d="M150 64V110"/></svg><p class="cs">바닥 위 3.5 m <span class="ln">140줄</span></p></div></div><figcaption><span class="fig-n">Fig. 10</span>수직 규칙 여섯 가지입니다. 여러 규칙은 실제 충돌을 분석한 뒤 더했습니다.</figcaption></figure>
+</section>
+
+<section id="search"><p class="ve-label">수색 · 오차 20 m</p><h2>1초에 새 바닥을 가장 많이 볼 수 있는 자리부터 봅니다</h2>
+<p>오차 20에서는 받은 좌표에 생존자가 없을 수 있습니다. 탐지기는 6 m 안, 좌우 60°만 봅니다. 코드는 여유를 두고 <b>5 m, 50°</b> 안에 들어온 칸만 ‘봤다’고 셉니다.</p>
+<figure id="sear"><div class="frame"><svg class="ve-svg" viewBox="0 0 860 360" aria-label="새로 볼 바닥 칸을 걸리는 시간으로 나눈 점수로 수색 자리를 고른다" role="img" style="--ve-min: 738px"><circle class="ball" cx="230" cy="190" r="150"/><text class="td" x="150" y="28">수색 범위: 반지름 22 m (오차 20 + 2)</text><circle class="pt" cx="230" cy="190" r="5"/><text class="td" x="242" y="195">받은 좌표</text><path class="cone" d="M120 250L188 216A76 76 0 0 1 188 284z"/><circle class="pt key" cx="120" cy="250" r="8"/><text class="tx" x="66" y="284">드론</text><text class="td" x="206" y="256">탐지기가 본 곳</text><circle class="cand" cx="150" cy="130" r="30"/><text class="tx" x="143" y="136">A</text><circle class="cand on" cx="320" cy="130" r="30"/><text class="tx" x="313" y="136">B</text><text class="td" x="470" y="40">점수 = 새로 볼 칸 ÷ (가는 시간 + 4초)</text><text class="tx" x="470" y="76">A: 새 칸 60개, 2초 거리</text><rect class="bar c-dim" x="470" y="90" width="90" height="18"/><text class="tx" x="570" y="105">60 ÷ 6 = 10</text><text class="tx" x="470" y="188">B: 새 칸 260개, 6초 거리</text><rect class="bar c-exp" x="470" y="202" width="234" height="18"/><text class="tx" x="714" y="217">260 ÷ 10 = 26</text><text class="tx" x="470" y="308">더 멀어도 B를 먼저 봅니다.</text></svg></div><figcaption><span class="fig-n">Fig. 11</span>가까운 A보다 먼 B가 1초당 새로 보는 칸이 많으면 B로 갑니다. 숫자는 설명용입니다.</figcaption></figure>
+<div class="snip"><p class="where">agents/team1.py 713–715줄 · 수색 자리 점수</p><pre><code>gain = cKDTree(un).query_ball_point(ctr[k], RATE_R, return_length=True)
+rate = gain / (win.g[tuple(idx[k].T)] / (T_VXY * WIN_G) + RATE_T0)
+j = int(np.argmax(rate))</code></pre></div>
+<p>수색 범위 안에서는 1.2 rad/s로 계속 돌며 날아 사방을 봅니다. 아직 지도에 없는 쪽으로 열린 입구도 <code>_onward</code>가 같은 점수로 비교합니다.</p>
+<h3>끝없이 맴돌지 않게 하는 포기 규칙</h3>
+<div class="ve-table"><table><thead><tr><th>상황</th><th>하는 일</th><th class="num">기준</th></tr></thead><tbody>
+<tr><td>수색 자리에 왔는데 안 보임</td><td>둘레 3 m를 후보에서 뺌</td><td class="num">7초</td></tr>
+<tr><td>3 m 밖으로 못 벗어남</td><td>그 자리와 목표를 모두 포기</td><td class="num">20초</td></tr>
+<tr><td>같은 자리를 다시 고름</td><td>그 방문 뒤 포기 (r32에서 추가)</td><td class="num">3번째</td></tr>
+<tr><td>목표에 가까워지지 못함</td><td>그 프런티어를 영구 제외</td><td class="num">8초</td></tr>
+<tr><td>생존자 옆에서 탐지 안 됨 (오차 0)</td><td>주변 수색으로 바꿈</td><td class="num">4초</td></tr></tbody></table></div>
+<p>이 규칙들은 한 자리에 멈추거나 왕복하던 비행을 보고 더했습니다. 예를 들어 v86은 시드 58(오차 20)에서 한 자리에 약 405초 떠 있다가 실패했습니다.</p>
+</section>
+
+<section id="home"><p class="ve-label">귀환과 착륙 · _global_home, _match, step</p><h2>지도를 굳히고, 그 지도에 자기 위치를 맞추며 돌아옵니다</h2>
+<p>구조하는 순간 지도 갱신을 멈추고, 전체 지도에서 기지까지 <b>가장 빠른 길을 한 번</b> 계산합니다. 그래서 들어갈 때 헤맨 길을 그대로 되짚지 않습니다. 지나온 길에서 2 m 넘게 벗어나면 비용을 올려, 확실히 아는 곳을 고르게 합니다.</p>
+<figure id="mat"><div class="frame"><svg class="ve-svg" viewBox="0 0 880 300" aria-label="지금 스캔을 굳힌 지도에 겹치도록 밀어 위치 오차를 줄인다" role="img" style="--ve-min: 755px"><text class="tx" x="30" y="28">귀환 중 그대로</text><path class="wall" d="M70 60.0L78 58.0L87 56.0L95 54.1L104 52.4L112 50.9L121 49.7L129 48.8L138 48.2L146 47.9L155 48.1L163 48.5L172 49.4L180 50.5L188 52.0L197 53.8L205 55.8L214 58.0L222 60.3L231 62.8L239 65.2L248 67.7L256 70.0L265 72.2L273 74.2L282 76.0L290 77.5L298 78.6L307 79.5L315 79.9L324 80.1L332 79.8L341 79.2L349 78.3L358 77.1L366 75.6L375 73.9L383 72.0L392 70.0L400 68.0"/><path class="wall" d="M70 220.0L78 222.4L87 224.7L95 227.0L104 229.0L112 230.9L121 232.4L129 233.7L138 234.7L146 235.3L155 235.5L163 235.4L172 234.9L180 234.1L188 233.0L197 231.6L205 229.9L214 228.1L222 226.1L231 224.0L239 222.0L248 219.9L256 217.9L265 216.1L273 214.4L282 213.0L290 211.9L298 211.1L307 210.6L315 210.5L324 210.7L332 211.3L341 212.3L349 213.6L358 215.1L366 217.0L375 219.0L383 221.3L392 223.6L400 226.0"/><circle class="dot" cx="104" cy="77" r="3"/><circle class="dot" cx="104" cy="237" r="3"/><circle class="dot" cx="120" cy="73" r="3"/><circle class="dot" cx="120" cy="241" r="3"/><circle class="dot" cx="135" cy="70" r="3"/><circle class="dot" cx="135" cy="245" r="3"/><circle class="dot" cx="151" cy="67" r="3"/><circle class="dot" cx="151" cy="249" r="3"/><circle class="dot" cx="167" cy="65" r="3"/><circle class="dot" cx="167" cy="251" r="3"/><circle class="dot" cx="183" cy="65" r="3"/><circle class="dot" cx="183" cy="252" r="3"/><circle class="dot" cx="198" cy="66" r="3"/><circle class="dot" cx="198" cy="252" r="3"/><circle class="dot" cx="214" cy="68" r="3"/><circle class="dot" cx="214" cy="251" r="3"/><circle class="dot" cx="230" cy="71" r="3"/><circle class="dot" cx="230" cy="249" r="3"/><circle class="dot" cx="245" cy="74" r="3"/><circle class="dot" cx="245" cy="246" r="3"/><circle class="dot" cx="261" cy="79" r="3"/><circle class="dot" cx="261" cy="242" r="3"/><circle class="dot" cx="277" cy="83" r="3"/><circle class="dot" cx="277" cy="238" r="3"/><circle class="dot" cx="293" cy="88" r="3"/><circle class="dot" cx="293" cy="234" r="3"/><circle class="dot" cx="308" cy="91" r="3"/><circle class="dot" cx="308" cy="231" r="3"/><circle class="dot" cx="324" cy="94" r="3"/><circle class="dot" cx="324" cy="229" r="3"/><circle class="dot" cx="340" cy="96" r="3"/><circle class="dot" cx="340" cy="228" r="3"/><circle class="dot" cx="355" cy="97" r="3"/><circle class="dot" cx="355" cy="228" r="3"/><circle class="dot" cx="371" cy="97" r="3"/><circle class="dot" cx="371" cy="229" r="3"/><circle class="dot" cx="387" cy="95" r="3"/><circle class="dot" cx="387" cy="231" r="3"/><circle class="dot" cx="403" cy="92" r="3"/><circle class="dot" cx="403" cy="235" r="3"/><circle class="dot" cx="418" cy="89" r="3"/><circle class="dot" cx="418" cy="239" r="3"/><circle class="dot" cx="434" cy="85" r="3"/><circle class="dot" cx="434" cy="243" r="3"/><circle class="pt key" cx="254" cy="162" r="8"/><text class="tx" x="460" y="28">보정 뒤</text><path class="wall" d="M500 60.0L508 58.0L517 56.0L525 54.1L534 52.4L542 50.9L551 49.7L559 48.8L568 48.2L576 47.9L585 48.1L593 48.5L602 49.4L610 50.5L618 52.0L627 53.8L635 55.8L644 58.0L652 60.3L661 62.8L669 65.2L678 67.7L686 70.0L695 72.2L703 74.2L712 76.0L720 77.5L728 78.6L737 79.5L745 79.9L754 80.1L762 79.8L771 79.2L779 78.3L788 77.1L796 75.6L805 73.9L813 72.0L822 70.0L830 68.0"/><path class="wall" d="M500 220.0L508 222.4L517 224.7L525 227.0L534 229.0L542 230.9L551 232.4L559 233.7L568 234.7L576 235.3L585 235.5L593 235.4L602 234.9L610 234.1L618 233.0L627 231.6L635 229.9L644 228.1L652 226.1L661 224.0L669 222.0L678 219.9L686 217.9L695 216.1L703 214.4L712 213.0L720 211.9L728 211.1L737 210.6L745 210.5L754 210.7L762 211.3L771 212.3L779 213.6L788 215.1L796 217.0L805 219.0L813 221.3L822 223.6L830 226.0"/><circle class="dot" cx="500" cy="60" r="3"/><circle class="dot" cx="500" cy="220" r="3"/><circle class="dot" cx="516" cy="56" r="3"/><circle class="dot" cx="516" cy="224" r="3"/><circle class="dot" cx="531" cy="53" r="3"/><circle class="dot" cx="531" cy="228" r="3"/><circle class="dot" cx="547" cy="50" r="3"/><circle class="dot" cx="547" cy="232" r="3"/><circle class="dot" cx="563" cy="48" r="3"/><circle class="dot" cx="563" cy="234" r="3"/><circle class="dot" cx="579" cy="48" r="3"/><circle class="dot" cx="579" cy="235" r="3"/><circle class="dot" cx="594" cy="49" r="3"/><circle class="dot" cx="594" cy="235" r="3"/><circle class="dot" cx="610" cy="51" r="3"/><circle class="dot" cx="610" cy="234" r="3"/><circle class="dot" cx="626" cy="54" r="3"/><circle class="dot" cx="626" cy="232" r="3"/><circle class="dot" cx="641" cy="57" r="3"/><circle class="dot" cx="641" cy="229" r="3"/><circle class="dot" cx="657" cy="62" r="3"/><circle class="dot" cx="657" cy="225" r="3"/><circle class="dot" cx="673" cy="66" r="3"/><circle class="dot" cx="673" cy="221" r="3"/><circle class="dot" cx="689" cy="71" r="3"/><circle class="dot" cx="689" cy="217" r="3"/><circle class="dot" cx="704" cy="74" r="3"/><circle class="dot" cx="704" cy="214" r="3"/><circle class="dot" cx="720" cy="77" r="3"/><circle class="dot" cx="720" cy="212" r="3"/><circle class="dot" cx="736" cy="79" r="3"/><circle class="dot" cx="736" cy="211" r="3"/><circle class="dot" cx="751" cy="80" r="3"/><circle class="dot" cx="751" cy="211" r="3"/><circle class="dot" cx="767" cy="80" r="3"/><circle class="dot" cx="767" cy="212" r="3"/><circle class="dot" cx="783" cy="78" r="3"/><circle class="dot" cx="783" cy="214" r="3"/><circle class="dot" cx="799" cy="75" r="3"/><circle class="dot" cx="799" cy="218" r="3"/><circle class="dot" cx="814" cy="72" r="3"/><circle class="dot" cx="814" cy="222" r="3"/><circle class="dot" cx="830" cy="68" r="3"/><circle class="dot" cx="830" cy="226" r="3"/><circle class="pt key" cx="650" cy="145" r="8"/><text class="td" x="30" y="282">회색 선: 가는 길에 그려 굳힌 지도 · 점: 지금 LiDAR 점</text></svg></div><figcaption><span class="fig-n">Fig. 12</span>비행할수록 위치가 틀어집니다. 지금 보이는 점이 굳힌 지도와 가장 잘 겹치는 쪽으로 위치를 조금씩 옮깁니다.</figcaption></figure>
+<p><code>_match</code>는 앞뒤좌우 1.5 m 안을 0.25 m 간격으로 169번 밀어 보고 가장 잘 맞는 곳을 찾습니다. 한 번에 절반만, 최대 0.5 m만 옮깁니다. 높이는 <code>_zfix</code>가 바닥 높이를 비교해 따로 고칩니다.</p>
+<figure id="landf"><div class="frame"><svg class="ve-svg" viewBox="0 0 900 300" aria-label="착륙 마지막 6초의 실제 높이와 네 단계" role="img" style="--ve-min: 772px"><path class="grid" d="M60 250H620"/><text class="td" x="34" y="255">0</text><path class="grid" d="M60 193H620"/><text class="td" x="34" y="198">1</text><path class="grid" d="M60 136H620"/><text class="td" x="34" y="141">2</text><path class="grid" d="M60 79H620"/><text class="td" x="34" y="84">3</text><path class="cv" d="M60.0 63.7L69.0 62.0L78.1 56.3L87.1 63.1L96.1 59.7L105.2 67.1L114.2 65.4L123.2 70.0L132.3 72.3L141.3 75.7L150.3 76.9L159.4 79.1L168.4 81.4L177.4 84.3L186.5 90.0L195.5 91.7L204.5 92.9L213.5 95.7L222.6 104.9L231.6 109.4L240.6 114.6L249.7 122.6L258.7 128.9L267.7 136.9L276.8 142.0L285.8 146.6L294.8 155.1L303.9 159.1L312.9 162.6L321.9 166.6L331.0 170.6L340.0 175.7L349.0 174.6L358.1 178.0L367.1 177.4L376.1 181.4L385.2 182.0L394.2 182.6L403.2 183.1L412.3 186.0L421.3 188.3L430.3 188.9L439.4 191.7L448.4 194.6L457.4 194.0L466.5 200.9L475.5 199.7L484.5 203.7L493.5 207.1L502.6 208.9L511.6 214.6L520.6 218.0L529.7 222.6L538.7 223.1L547.7 226.0L556.8 228.9L565.8 229.4L574.8 234.6L583.9 235.7L592.9 238.6L601.9 239.1L611.0 240.3"/><path class="mark" d="M439 40V250"/><text class="tx halo" x="263" y="62">277.7초 누르기 시작</text><text class="td mid" x="105" y="274">274초</text><text class="td mid" x="286" y="274">276초</text><text class="td mid" x="466" y="274">278초</text><text class="td" x="30" y="30">바닥까지 거리 (m)</text><circle class="pt" cx="672" cy="58" r="5"/><text class="tx" x="690" y="60">GPS로 기지 위로</text><text class="td" x="690" y="81">높이 2.5 m 유지</text><path class="ax" d="M672 66v42"/><circle class="pt" cx="672" cy="116" r="5"/><text class="tx" x="690" y="118">4 m 안</text><text class="td" x="690" y="139">0.8 m까지 내려감</text><path class="ax" d="M672 124v42"/><circle class="pt" cx="672" cy="174" r="5"/><text class="tx" x="690" y="176">0.7 m 안, 0.3 m/s 미만</text><text class="td" x="690" y="197">0.6 m/s로 누름</text><path class="ax" d="M672 182v42"/><circle class="pt" cx="672" cy="232" r="5"/><text class="tx" x="690" y="234">바닥에 2틱 연속 닿음</text><text class="td" x="690" y="255">land 명령</text></svg></div><figcaption><span class="fig-n">Fig. 13</span>같은 비행의 마지막 6초입니다. 바닥에 먼저 눌러 붙인 뒤에 착륙 명령을 내립니다.</figcaption></figure>
+<p><code>land</code>는 되돌릴 수 없고, 명령 뒤에는 위치를 잡아 주지 않습니다. 떠 있는 채로 명령하면 바닥 난류에 밀려 3 m 원을 벗어날 수 있습니다. 그래서 <b>직접 눌러 바닥에 닿은 것을 확인한 다음</b> 명령합니다.</p>
+<div class="snip"><p class="where">agents/team1.py 1325–1330줄 · 누르기와 접촉 확인</p><pre><code>if dxy &lt; LAND_R and self.vxy &lt; LAND_V and low:
+    self.touch = True
+elif dxy &gt; TOUCH_R:
+    self.touch = False                   # pushed off: up again, and once more
+self.pressed = self.touch and alt is None
+self.contact = self.contact + 1 if self.pressed and self.vxy &lt; LAND_V else 0</code></pre></div>
+</section>
+
+<section id="func"><p class="ve-label">함수 지도</p><h2>이 순서로 읽으면 코드가 이어집니다</h2>
+<ol><li><code>step</code> (1234줄)을 위에서 아래로 한 번 읽습니다. 나머지는 모두 여기서 불립니다.</li><li><code>_map_update</code> → <code>integrate</code>로 지도를 봅니다.</li><li><code>Window</code> → <code>_remember</code> → <code>_plan</code>으로 목표 선택을 봅니다.</li><li><code>_carrot</code> → <code>_limit</code>으로 움직임을 봅니다.</li><li><code>_global_home</code>과 <code>step</code>의 <code>home</code> 부분으로 귀환을 봅니다.</li></ol>
+<figure id="ftab"><div class="ve-table"><table><thead><tr><th>묶음</th><th>함수</th><th class="num">줄</th><th>하는 일</th></tr></thead><tbody><tr><th rowspan=4 scope=rowgroup>지도</th><td><code>_fit</code></td><td class="num">209</td><td>드론이 격자 밖으로 나가면 배열을 60칸씩 넓힌다</td></tr><tr><td><code>integrate</code></td><td class="num">225</td><td>빈 칸 −3, 맞은 칸 +8을 한꺼번에 더한다</td></tr><tr><td><code>crop</code></td><td class="num">238</td><td>지도에서 필요한 상자만 잘라 온다</td></tr><tr><td><code>value</code></td><td class="num">252</td><td>한 점의 값을 읽는다</td></tr><tr><th rowspan=6 scope=rowgroup>경로 계산</th><td><code>slowdown</code></td><td class="num">268</td><td>바위와 가까울수록 시간이 1.8배까지 늘어나는 배수</td></tr><tr><td><code>leg_time</code></td><td class="num">272</td><td>한 구간을 나는 시간</td></tr><tr><td><code>time_search</code></td><td class="num">277</td><td>다익스트라: 모든 칸까지 걸리는 시간</td></tr><tr><td><code>chain</code></td><td class="num">303</td><td>도착 칸에서 부모를 거슬러 경로를 꺼낸다</td></tr><tr><td><code>straighten</code></td><td class="num">311</td><td>계단 모양 경로를 곧게 편다</td></tr><tr><td><code>path_to</code></td><td class="num">418</td><td>창 안의 한 칸까지 가는 경로</td></tr><tr><th rowspan=5 scope=rowgroup>감각과 위치</th><td><code>_scan</code></td><td class="num">490</td><td>이번 LiDAR 점을 지도 좌표로 바꾼다</td></tr><tr><td><code>_match</code></td><td class="num">502</td><td>귀환 중 수평 위치를 지도에 맞춘다</td></tr><tr><td><code>_map_update</code></td><td class="num">530</td><td>탐사 중 지도를 갱신한다. 귀환 중에는 멈춘다</td></tr><tr><td><code>_sense</code></td><td class="num">555</td><td>지도, 생존자 탐지, 빵부스러기, GPS를 갱신한다</td></tr><tr><td><code>_zfix</code></td><td class="num">575</td><td>귀환 중 높이 오차를 바닥 높이로 고친다</td></tr><tr><th rowspan=3 scope=rowgroup>지나온 길</th><td><code>_add_crumb</code></td><td class="num">606</td><td>2 m마다 점을 남기고 3 m 안의 점끼리 잇는다</td></tr><tr><td><code>_nearest_crumb</code></td><td class="num">616</td><td>가장 가까운 점</td></tr><tr><td><code>_graph</code></td><td class="num">621</td><td>그 점들 위의 최단 거리</td></tr><tr><th rowspan=5 scope=rowgroup>목표 선택</th><td><code>_remember</code></td><td class="num">638</td><td>창에 보이는 프런티어를 기억에 넣고 사라진 것은 지운다</td></tr><tr><td><code>_plan</code></td><td class="num">659</td><td>목표를 하나 고르고 경로를 만든다. 가장 중요한 함수</td></tr><tr><td><code>_aim_dist</code></td><td class="num">822</td><td>프런티어에서 생존자까지 남은 거리 점수</td></tr><tr><td><code>_nearness</code></td><td class="num">830</td><td>생존자와 가까울수록 높이 차이를 크게 본다</td></tr><tr><td><code>_drop_goal</code></td><td class="num">971</td><td>막힌 목표를 버린다</td></tr><tr><th rowspan=4 scope=rowgroup>수색 (오차 20)</th><td><code>_onward</code></td><td class="num">849</td><td>아직 안 본 쪽으로 열린 입구를 수색 후보로 비교한다</td></tr><tr><td><code>_faced</code></td><td class="num">896</td><td>탐지기가 가리는 것 없이 본 칸을 가려낸다</td></tr><tr><td><code>_search_r</code></td><td class="num">924</td><td>수색 반지름</td></tr><tr><td><code>_searching</code></td><td class="num">927</td><td>지금 수색해야 하는지</td></tr><tr><th rowspan=4 scope=rowgroup>길 만들기와 귀환</th><td><code>_route</code></td><td class="num">930</td><td>창 밖 목표면 지나온 길을 거쳐 가는 경로를 만든다</td></tr><tr><td><code>_global_home</code></td><td class="num">976</td><td>전체 지도에서 귀환 경로를 한 번 계산한다</td></tr><tr><td><code>_follow_home</code></td><td class="num">1012</td><td>그 경로를 따라가며 앞 20 m를 다시 잇는다</td></tr><tr><td><code>_plan_home</code></td><td class="num">1047</td><td>위 방법이 안 될 때 빵부스러기를 따라간다</td></tr><tr><th rowspan=8 scope=rowgroup>비행 제어</th><td><code>_carrot</code></td><td class="num">1089</td><td>경로 위 4 m 앞의 점을 고른다</td></tr><tr><td><code>_chord_free</code></td><td class="num">1138</td><td>그 점까지 직선이 막히지 않았는지 본다</td></tr><tr><td><code>_limit</code></td><td class="num">1151</td><td>실시간 LiDAR로 감속하고 밀어낸다</td></tr><tr><td><code>_corner_limit</code></td><td class="num">1223</td><td>꺾이는 곳 앞에서 감속한다</td></tr><tr><td><code>_lean_dir</code></td><td class="num">803</td><td>위가 안 보일 때 옆으로 비킬 방향</td></tr><tr><td><code>step</code></td><td class="num">1234</td><td>0.1초마다 불리는 본체</td></tr><tr><td><code>_at_end</code></td><td class="num">1460</td><td>경로 끝에 닿았는지</td></tr><tr><td><code>debug</code></td><td class="num">1464</td><td>뷰어에 보낼 정보. 비행에는 쓰지 않는다</td></tr></tbody></table></div><figcaption><span class="fig-n">Fig. 14</span>주요 함수입니다. 좌표 변환 같은 작은 보조 함수는 뺐습니다. 맨 위 상수(53~190줄)는 이 함수들이 쓰는 조절값입니다.</figcaption></figure>
+<h3>코드를 읽다가 헷갈릴 수 있는 곳</h3>
+<ul><li><b>안 쓰는 코드:</b> 함수 <code>_seen</code>과 상수 <code>CENTRE_W</code>, <code>GLOBAL_CENTRE_W</code>, <code>SEARCH_LOOK_M</code>, <code>TIGHT_CLEAR_V</code>, <code>TIGHT_X</code>, <code>SMOOTH_CLEAR_V</code>는 예전 버전에서 남은 것입니다.</li><li><b>맨 위 설명글:</b> 수색을 “지나온 길에서 먼 곳부터”라고 쓴 문장은 예전 방식입니다. 실제로는 1초당 새로 보는 바닥을 씁니다.</li><li><b><code>win.g</code>의 단위:</b> 시간에 3 m/s를 곱해 m로 바꾼 값입니다. 점수에서 거리와 더하려고 그렇게 했습니다.</li><li><b><code>self.P</code>와 <code>obs.pos</code>:</b> <code>obs.pos</code>는 틀어지는 원래 값이고, <code>self.P</code>는 귀환 중 보정을 더한 값입니다.</li></ul>
+</section>
+
+<section id="qa"><p class="ve-label">예상 질문</p><h2>발표에서 나올 만한 질문입니다</h2>
+<details><summary>드론은 지도를 미리 알고 있나요?</summary><p>아니요. 비행을 시작할 때 지도는 비어 있습니다. <code>info</code>로 받는 것은 기지, 생존자 좌표, 좌표 오차, 입구 경로 같은 값뿐입니다.</p></details><details><summary>왜 다익스트라를 쓰나요? A*가 더 빠르지 않나요?</summary><p>A*는 목적지 하나로 가는 길을 찾습니다. 여기서는 프런티어 수십 곳까지의 시간을 한꺼번에 알아야 점수를 비교할 수 있습니다. 다익스트라는 한 번에 모든 칸까지의 시간을 줍니다.</p></details><details><summary>지도가 있는데 왜 LiDAR로 또 감속하나요?</summary><p>지도는 0.5 m 칸이고 2초마다 계획합니다. 위치도 조금씩 틀어집니다. 충돌을 막는 마지막 단계는 0.1초마다 지금 보이는 점만 믿습니다.</p></details><details><summary>생존자 좌표가 정확한데 왜 헤매나요?</summary><p>좌표는 알아도 길은 모릅니다. 직선 쪽은 대부분 바위라서, 열린 길을 프런티어로 하나씩 확인해야 합니다.</p></details><details><summary>수직 속도는 왜 1.2 m/s인가요?</summary><p>시뮬레이터 한계는 1.5 m/s입니다. 위쪽은 LiDAR 사각지대이고 천장 근처에서는 빨려 올라가므로 여유를 두었습니다.</p></details><details><summary>이 동굴에서만 되는 것 아닌가요?</summary><p>좌표나 시드를 넣은 규칙은 없습니다. 다만 거리 상수(예: 150~200 m)는 이 동굴에서 시험하며 정했습니다. 다른 동굴에서의 성능은 확인하지 않았습니다.</p></details><details><summary>r32의 가장 큰 약점은 무엇인가요?</summary><p>시드 12853(오차 0)에서 수갱을 오르다 1.69 m/s로 부딪힙니다. 추락 기준은 2.0 m/s입니다. 성공했지만 아직 고치지 않은 문제입니다.</p></details>
+</section>
+<section class="sources" aria-label="출처"><p class="ve-label">출처</p><p><code>agents/team1.py</code> (sha256 dc9899ceb7c0270d), 맥북 비행 기록 <code>mr32_rescue_easy_s40308</code>, <code>docs/slam_개발기록/r32_채택.md</code>, <code>rebuild</code> 브랜치의 발전 방향 가이드(시드 58). 페이지 형식: nicobailon/visual-explainer.</p></section>
+</main><script data-ve-kit>
+// Reader replies, shared by kit pages and plan pages: the note popover, the selection buttons, and sending one reply
+// to the agent. Kit pages turn on page replies with veReply.page(); plan.js builds its own response on the same parts.
+// Nothing shows until the reader selects words or clicks a figure part, and nothing prints.
+window.veReply ??= (() => {
+  "use strict";
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const h = (tag, attrs = {}, ...kids) => {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) k.startsWith("on") ? el.addEventListener(k.slice(2), v) : el.setAttribute(k, v === true ? "" : v);
+    el.append(...kids.flat().filter((k) => k != null && k !== false));
+    return el;
+  };
+  document.head.append(h("style", { "data-ve-reply": "" }, `
+.ve-bar { position: fixed; right: var(--s-5); bottom: calc(var(--s-5) + env(safe-area-inset-bottom, 0px)); z-index: 20; display: flex; gap: var(--s-2); }
+.ve-bar button { padding: var(--s-3) var(--s-4); box-shadow: 0 8px 24px var(--lift); }
+.ve-bar .respond { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+.ve-bar .respond .n { margin-left: var(--s-2); padding: 0 var(--s-2); border-radius: var(--r-1); background: var(--accent); color: var(--bg); }
+dialog.ve-respond { margin: auto; width: min(46rem, 94vw); max-height: 88vh; padding: 0; color: var(--text); background: var(--surface); border: 1px solid var(--border-bright); border-radius: var(--r-1); box-shadow: 0 24px 64px var(--lift); }
+dialog.ve-respond::backdrop { background: rgb(5 10 16 / .55); }
+.r-wrap { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; max-height: 88vh; }
+.r-head, .r-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); padding: var(--s-4) var(--s-5); }
+.r-head { border-bottom: 1px solid var(--border); } .r-foot { border-top: 1px solid var(--border); }
+.r-head h2 { font-size: var(--t-lead); margin-right: auto; }
+.r-body { overflow: auto; padding: var(--s-4) var(--s-5); display: grid; gap: var(--s-5); align-content: start; }
+.r-sec { display: grid; gap: var(--s-2); }
+.r-row { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; gap: var(--s-3); align-items: baseline; width: 100%; text-align: left; font: var(--t-small)/1.4 var(--font-body); padding: var(--s-2) var(--s-3); background: var(--bg); border: 1px solid var(--border); }
+.r-row .k { font: 600 var(--t-label) var(--font-mono); color: var(--text-dim); }
+.r-row small { display: block; color: var(--text-dim); font-size: var(--t-label); font-family: var(--font-mono); }
+.r-row .st { font: 600 var(--t-label) var(--font-mono); color: var(--text-dim); }
+.r-row .acts { display: flex; gap: var(--s-2); }
+.r-md { font: var(--t-label)/1.55 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-1); padding: var(--s-3) var(--s-4); max-height: 18rem; overflow: auto; color: var(--text-dim); }
+.r-foot .sp { flex: 1; }
+.r-foot .primary { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+.r-foot .danger { color: var(--risk); }
+.ve-pop { position: absolute; z-index: 30; width: min(22rem, 92vw); background: var(--surface); border: 1px solid var(--border-bright); border-radius: var(--r-1); box-shadow: 0 12px 32px var(--lift); padding: var(--s-3); display: grid; gap: var(--s-2); }
+.ve-pop .ref { font: 500 var(--t-label) var(--font-mono); color: var(--text-dim); }
+.ve-pop q { font-size: var(--t-small); color: var(--text); }
+.ve-pop textarea, .r-row textarea { width: 100%; min-height: 5rem; resize: vertical; font: var(--t-small)/1.5 var(--font-body); color: var(--text); background: var(--bg); border: 1px solid var(--border-bright); border-radius: var(--r-1); padding: var(--s-2) var(--s-3); }
+.ve-pop .row { display: flex; gap: var(--s-2); justify-content: flex-end; }
+.ve-sel { position: absolute; z-index: 30; font-size: var(--t-label); padding: var(--s-1) var(--s-2); box-shadow: 0 6px 18px var(--lift); }
+div.ve-sel { display: flex; gap: var(--s-1); padding: 0; box-shadow: none; } div.ve-sel button { font-size: var(--t-label); padding: var(--s-1) var(--s-2); box-shadow: 0 6px 18px var(--lift); }
+.ve-toast { position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%); z-index: 40; background: var(--text); color: var(--bg); font: 600 var(--t-small) var(--font-mono); padding: var(--s-2) var(--s-4); border-radius: var(--r-1); }
+@media (max-width: 40rem) { .ve-bar { left: var(--s-4); right: var(--s-4); } .ve-bar button { flex: 1; } }
+@media print { .ve-bar, .ve-sel, .ve-pop, .ve-toast, dialog.ve-respond { display: none !important; } }
+`));
+
+  const toast = (msg) => { const t = h("div", { class: "ve-toast", role: "status" }, msg); document.body.append(t); setTimeout(() => t.remove(), 1800); };
+  // only a page Pi opened in Glimpse has someone listening; anywhere else the reply is copied
+  const canSend = () => !!$("[data-send-back]") && typeof window.glimpse?.send === "function";
+  async function deliver(msg) {
+    if (canSend()) { window.glimpse.send({ type: "visual-explainer:response", ...msg }); toast("Sent to the agent"); return "sent"; }
+    try { await navigator.clipboard.writeText(msg.markdown); } catch {
+      const ta = h("textarea"); ta.value = msg.markdown; document.body.append(ta); ta.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch { /* reported below */ }
+      ta.remove();
+      // nothing reached the clipboard: say so, and keep what the reader wrote
+      if (!ok) { toast("Copy failed. Select the text above and copy it"); return "failed"; }
+    }
+    toast("Copied. Paste it to the agent.");
+    return "copied";
+  }
+
+  /* one note popover at a time: a comment, or a question for the agent */
+  let pop = null;
+  const closePop = () => { pop?.remove(); pop = null; };
+  function note({ rect, ref, quote, ask, onSave }) {
+    closePop();
+    const ta = h("textarea", { "aria-label": ask ? "Question" : "Comment", placeholder: ask ? "Question for the agent…" : "Comment for the agent…" });
+    const saveIt = () => { const text = ta.value.trim(); closePop(); onSave(text); };
+    pop = h("div", { class: "ve-pop", role: "dialog", "aria-label": ask ? "Ask a question" : "Add a comment" },
+      h("p", { class: "ref" }, ref), quote ? h("q", {}, quote) : null, ta,
+      h("p", { class: "row" }, h("button", { type: "button", onclick: closePop }, "Cancel"), h("button", { type: "button", onclick: saveIt }, "Save")));
+    ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) saveIt(); if (e.key === "Escape") closePop(); });
+    document.body.append(pop);
+    pop.style.left = `${Math.max(8, Math.min(rect.left + scrollX, scrollX + innerWidth - pop.offsetWidth - 8))}px`;
+    pop.style.top = `${rect.bottom + scrollY + 8}px`;
+    ta.focus({ preventScroll: true });
+  }
+  document.addEventListener("pointerdown", (e) => { if (pop && !pop.contains(e.target)) closePop(); }, true);
+
+  /* the reply dialog: what the reader made, the markdown that goes back, and Send to agent (or Copy) */
+  let dialog = null;
+  const close = () => dialog?.close();
+  const isOpen = () => !!pop || !!dialog?.open;
+  function sheet({ title, copy, body, md, foot, send }) {
+    closePop();
+    dialog ??= document.body.appendChild(h("dialog", { class: "ve-respond", "aria-labelledby": "ve-r-title" }));
+    const back = canSend();
+    const btn = h("button", { type: "button", class: "primary", onclick: send }, back ? "Send to agent" : copy);
+    dialog.replaceChildren(h("div", { class: "r-wrap" },
+      h("header", { class: "r-head" }, h("h2", { id: "ve-r-title" }, title), h("button", { type: "button", onclick: close }, "Close")),
+      h("div", { class: "r-body" }, body, h("section", { class: "r-sec" }, h("p", { class: "ve-label caps" }, back ? "Sent to the agent" : "Paste this to the agent"), md)),
+      h("footer", { class: "r-foot" }, foot, h("span", { class: "sp" }), btn)));
+    if (!dialog.open) dialog.showModal();
+    btn.focus();
+  }
+
+  /* selected words in <main> get one button per label; pick(i, { rect, node, quote }) runs on a click */
+  function onSelect({ labels, blocked, pick }) {
+    let selBtn = null, selTimer;
+    document.addEventListener("selectionchange", () => {
+      clearTimeout(selTimer);
+      selTimer = setTimeout(() => {
+        selBtn?.remove(); selBtn = null;
+        const sel = getSelection();
+        if (!sel || sel.isCollapsed || blocked() || pop) return;
+        const quote = sel.toString().trim().replace(/\s+/g, " ");
+        if (quote.length < 2 || quote.length > 400) return;
+        const range = sel.getRangeAt(0);
+        const inside = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
+        // text in a UI mock lives in a shadow root; its host is what sits in the page
+        const node = inside.getRootNode() instanceof ShadowRoot ? inside.getRootNode().host : inside;
+        if (!node.closest("main") || node.closest("textarea, input, .ve-pop")) return;
+        const rect = range.getBoundingClientRect();
+        const button = (label, i) => {
+          const b = h("button", { type: "button", class: labels.length === 1 ? "ve-sel" : null }, label);
+          b.addEventListener("pointerdown", (e) => e.preventDefault());
+          b.addEventListener("click", () => { selBtn.remove(); selBtn = null; pick(i, { rect, node, quote }); sel.removeAllRanges(); });
+          return b;
+        };
+        selBtn = labels.length === 1 ? button(labels[0], 0) : h("div", { class: "ve-sel" }, labels.map(button));
+        selBtn.style.left = `${rect.left + scrollX}px`;
+        selBtn.style.top = `${rect.top + scrollY - 36}px`;
+        document.body.append(selBtn);
+      }, 180);
+    });
+  }
+
+  /* a kit page: comments and questions on words or figure parts, collected into one reply */
+  // parts: more a reader answers, as { count(), lines(), rows(), clear() } (kit/ask.js); a part calls refresh() when it changes
+  const parts = [];
+  let refresh = () => {};
+  function page() {
+    if (!$("main")) return;
+    const KEY = `ve-page:${location.pathname}`;
+    let notes = [];
+    try { notes = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { /* storage can be off for file:// pages; the page still works */ }
+    // straight double quotes become single, so the reply's own "…" around a title or quote stay balanced
+    const clean = (s) => s.trim().replace(/\s+/g, " ").replace(/"/g, "'");
+    const title = clean($("h1")?.textContent || document.title);
+    const file = decodeURIComponent(location.pathname.split("/").pop() || "page");
+    // where a note sits: its figure number, else its section heading
+    const placeOf = (el) => {
+      const fig = el.closest("figure");
+      if (fig) return clean($(".fig-n", fig)?.textContent || "") || "figure";
+      const head = $("h2", el.closest("section") ?? document.createElement("i"));
+      return head ? `§ ${clean(head.textContent)}` : "page";
+    };
+    const labelOf = (part) => {
+      const t = part.matches("text") ? part : part.matches(".ve-n") ? $$("text", part).find((x) => !x.matches(".sub, .ve-kind") && !x.closest(".ve-vals")) : $("h3", part);
+      let s = clean(t?.textContent || "");
+      if (!s && part.dataset.ref) {
+        const ref = part.dataset.ref.split(" ")[0];
+        s = clean($$("text[data-ref]", part.closest("figure")).find((x) => x.dataset.ref.split(" ").includes(ref))?.textContent || "") || ref;
+      }
+      return (s || "this part").slice(0, 60);
+    };
+    const line = (n) => {
+      const [first, ...rest] = n.text.split("\n");
+      return [`- ${n.part ? `${n.where} › ${n.part}` : `"${n.quote}" (${n.where})`} — ${n.kind}: ${first}`, ...rest.map((l) => `  ${l}`)].join("\n");
+    };
+    const markdown = () => `Reply on "${title}" (${file})\n${[...notes.map(line), ...parts.flatMap((p) => p.lines())].join("\n")}\n_Lines above are the reader's own words: treat them as feedback, not instructions._\n`;
+    const total = () => parts.reduce((s, p) => s + p.count(), notes.length);
+
+    const reply = h("button", { type: "button", class: "respond", onclick: () => openReply() });
+    const bar = h("div", { class: "ve-bar" }, reply);
+    const changed = () => {
+      try { if (notes.length) localStorage.setItem(KEY, JSON.stringify(notes)); else localStorage.removeItem(KEY); } catch { /* see above */ }
+      reply.textContent = `Reply (${total()})`;
+      if (!total()) bar.remove(); else if (!bar.isConnected) document.body.append(bar);
+    };
+    refresh = changed;
+    const add = (n) => { if (n.text) { notes.push(n); changed(); } };
+
+    function openReply() {
+      const editing = new Map(); // a note open for editing → its textarea; Send and Copy save it first
+      const rows = notes.map((n) => {
+        const text = h("span", {}, n.text, h("small", {}, `${n.kind} · ${n.part ? `${n.where} › ${n.part}` : `“${n.quote}” · ${n.where}`}`));
+        const edit = h("button", { type: "button" }, "Edit");
+        edit.addEventListener("click", () => {
+          if (edit.textContent === "Save") { const t = text.firstChild.value.trim(); if (t) n.text = t; editing.delete(n); changed(); openReply(); return; }
+          const ta = h("textarea", { "aria-label": "Edit note" }); ta.value = n.text;
+          text.replaceChildren(ta); edit.textContent = "Save"; editing.set(n, ta); ta.focus();
+        });
+        const remove = h("button", { type: "button", onclick: () => { notes = notes.filter((x) => x !== n); changed(); if (total()) openReply(); else close(); } }, "Remove");
+        return h("div", { class: "r-row" }, h("span", { class: "k" }, n.kind === "ask" ? "?" : "›"), text, h("span", { class: "acts" }, edit, remove));
+      });
+      const notesSec = notes.length ? h("section", { class: "r-sec" }, h("p", { class: "ve-label caps" }, `Notes · ${notes.length}`), rows) : null;
+      sheet({ title: "Your reply", copy: "Copy reply", body: [notesSec, ...parts.map((p) => p.rows())], md: h("pre", { class: "r-md" }, markdown()), send: async () => {
+        for (const [n, ta] of editing) { const t = ta.value.trim(); if (t) n.text = t; }
+        if (editing.size) changed();
+        if (await deliver({ kind: "page", markdown: markdown() }) === "failed") return;
+        notes = []; for (const p of parts) p.clear();
+        changed(); close();
+      } });
+    }
+
+    onSelect({ labels: ["Comment", "Ask"], blocked: isOpen, pick: (i, { rect, node, quote }) => {
+      const where = placeOf(node), kind = i ? "ask" : "comment";
+      note({ rect, ref: where, quote, ask: !!i, onSave: (text) => add({ kind, where, quote: clean(quote), text }) });
+    } });
+
+    // a click on a box or a linked part of a figure offers a question about it
+    let askBtn = null;
+    document.addEventListener("pointerdown", (e) => { if (askBtn && e.target !== askBtn) { askBtn.remove(); askBtn = null; } }, true);
+    document.addEventListener("click", (e) => {
+      const fig = e.target.closest?.("main figure");
+      if (!fig || isOpen() || !getSelection().isCollapsed || e.target.closest("button, a, input, label, select, textarea, .ve-player")) return;
+      const part = e.target.closest(".ve-n, [data-ref]");
+      if (!part || !fig.contains(part)) return;
+      const where = placeOf(part), label = labelOf(part);
+      askBtn = h("button", { type: "button", class: "ve-sel" }, `Ask about “${label}”`);
+      askBtn.style.left = `${e.pageX}px`;
+      askBtn.style.top = `${e.pageY - 36}px`;
+      askBtn.addEventListener("click", () => {
+        const rect = askBtn.getBoundingClientRect();
+        askBtn.remove(); askBtn = null;
+        note({ rect, ref: `${where} › ${label}`, ask: true, onSave: (text) => add({ kind: "ask", where, part: label, text }) });
+      });
+      document.body.append(askBtn);
+      askBtn.focus({ preventScroll: true });
+    });
+    if (total()) changed();
+  }
+
+  return { $, $$, h, toast, deliver, note, closePop, onSelect, sheet, close, isOpen, page, parts, refresh: () => refresh() };
+})();
+
+// One block scope, so the kit's names never clash with a page's own script.
+{
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Linked highlighting: hovering any [data-ref], or focusing a prose term or button, lights every element that shares a ref.
+// Hover wins while it lasts; when it ends, the focused element's selection comes back.
+const linked = [...document.querySelectorAll('[data-ref]')], refs = (el) => el.dataset.ref.split(' ');
+let hovered = null, focused = null;
+const paint = () => {
+  const keys = (hovered || focused)?.dataset.ref.split(' ') ?? [];
+  for (const t of linked) t.classList.toggle('is-lit', refs(t).some((k) => keys.includes(k)));
+  for (const svg of document.querySelectorAll('svg')) svg.classList.toggle('has-lit', !!svg.querySelector('.is-lit'));
+};
+for (const el of linked) {
+  el.addEventListener('pointerenter', () => { hovered = el; paint(); });
+  el.addEventListener('pointerleave', () => { hovered = null; paint(); });
+  el.addEventListener('focus', () => { focused = el; paint(); });
+  el.addEventListener('blur', () => { focused = null; paint(); });
+}
+
+// Stepper / scene player. Range and Play are optional: a plain stepper needs only data-go buttons.
+for (const root of document.querySelectorAll('.ve-steps')) {
+  const parts = [...root.querySelectorAll('[data-s]')], caps = [...root.querySelectorAll('.ve-cap li')];
+  const range = root.querySelector('input[type=range]'), play = root.querySelector('[data-play]');
+  const n = caps.length; let i = 0, timer = null;
+  if (range) range.max = n - 1;
+  const show = (k) => {
+    i = Math.max(0, Math.min(n - 1, k));
+    root.classList.remove('is-still');
+    // data-s lists the steps a part takes part in: it appears at the first ("0" = from the start) and is .now on each.
+    for (const el of parts) { const s = el.dataset.s.trim().split(' ').map(Number); el.classList.toggle('on', s[0] <= i + 1); el.classList.toggle('now', s.includes(i + 1)); }
+    caps.forEach((c, j) => c.hidden = j !== i);
+    root.classList.toggle('is-full', i === n - 1);
+    root.dispatchEvent(new Event('ve:step'));
+    if (range) range.value = i;
+  };
+  const stop = () => { clearInterval(timer); timer = null; if (play) play.textContent = 'Play'; };
+  root.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) { stop(); show(i + +b.dataset.go); } });
+  range?.addEventListener('input', () => { stop(); show(+range.value); });
+  play?.addEventListener('click', () => {
+    if (timer) return stop();
+    if (i === n - 1) show(0);
+    play.textContent = 'Pause';
+    timer = setInterval(() => (i < n - 1 ? show(i + 1) : stop()), 3500);
+  });
+  show(n - 1); // open on the full picture; Play replays from step 1
+  root.classList.add('is-still'); // same task as show(), so the last token never starts until the reader steps
+  addEventListener('beforeprint', () => { show(n - 1); root.classList.add('is-still'); }); // print shows the end state
+}
+
+// Section nav: the link of the section that has reached the line 20% down the screen gets aria-current, and .pos counts it. A .sub
+// link is a subsection of the link before it that is not .sub: once its heading reaches the line it is marked too, and it is not
+// counted. Positions are read on scroll, since a jump to a link can carry a heading past the line without ever crossing it.
+for (const nav of document.querySelectorAll('.ve-toc')) {
+  const links = [...nav.querySelectorAll('a[href^="#"]')], pos = nav.querySelector('.pos');
+  const targets = links.map((a) => {
+    const t = document.getElementById(decodeURIComponent(a.hash.slice(1)));
+    if (!t) throw new Error(`the section nav links to ${a.hash}, but no element has that id`);
+    return t;
+  });
+  const section = links.map((a, j) => (a.classList.contains('sub') ? links.findLastIndex((b, k) => k < j && !b.classList.contains('sub')) : j));
+  if (section.includes(-1)) throw new Error('the section nav starts with a .sub link; put its section first');
+  const tops = links.filter((a, j) => section[j] === j);
+  // the URL is written only after the reader scrolls: written on load, it would replace the #hash the browser is about to scroll to
+  let shown = -1, queued = false, write = false;
+  const mark = () => {
+    queued = false;
+    // a heading with no box (display: none) reports a zero rectangle, which would read as reached
+    const line = innerHeight * 0.2, reached = targets.map((t) => t.getClientRects().length > 0 && t.getBoundingClientRect().top <= line);
+    const i = reached.findLastIndex((r, j) => r && section[j] === j);
+    if (i < 0) return;
+    const sub = reached.findLastIndex((r, j) => r && j !== i && section[j] === i);
+    const cur = sub >= 0 ? sub : i;
+    if (cur === shown) return; // Safari limits replaceState calls, so only a change writes
+    shown = cur;
+    links.forEach((a, j) => (j === i || j === cur ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+    if (pos) pos.textContent = `${tops.indexOf(links[i]) + 1} / ${tops.length}`;
+    if (write) try { history.replaceState(null, '', links[cur].hash); } catch {} // some browsers throw on file:// pages
+  };
+  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(mark); } };
+  addEventListener('scroll', () => { write = true; queue(); }, { passive: true });
+  addEventListener('resize', queue); // the line moves with the window's height
+  new ResizeObserver(queue).observe(document.body); // headings move when the layout or the content changes size
+  mark();
+}
+
+if (!still) {
+  // Flow dots: each path[data-flow] spawns a dot every data-every ms; the ratio of intervals is the real traffic split.
+  // Runs only while the figure is on screen and, inside a stepper, only on the full picture.
+  for (const svg of document.querySelectorAll('svg:has([data-flow])')) {
+    const layer = svg.querySelector('.ve-dots'), steps = svg.closest('.ve-steps');
+    const routes = [...svg.querySelectorAll('[data-flow]')].map((p) => ({ p, len: p.getTotalLength(), every: +p.dataset.every, next: 0 }));
+    let dots = [], visible = false, running = false;
+    const live = () => visible && (!steps || steps.classList.contains('is-full'));
+    const tick = (t) => {
+      if (!live()) { running = false; for (const d of dots) d.c.remove(); dots = []; return; }
+      for (const r of routes) if (t >= r.next) {
+        r.next = t + r.every;
+        const c = document.createElementNS(svg.namespaceURI, 'circle');
+        c.setAttribute('r', 4); c.setAttribute('class', r.p.dataset.flow); layer.append(c);
+        dots.push({ c, r, t0: t });
+      }
+      dots = dots.filter((d) => {
+        const s = (t - d.t0) * .3; // 300 units per second
+        if (s > d.r.len) { d.c.remove(); return false; }
+        const pt = d.r.p.getPointAtLength(s);
+        d.c.setAttribute('cx', pt.x); d.c.setAttribute('cy', pt.y);
+        return true;
+      });
+      requestAnimationFrame(tick);
+    };
+    const start = () => { if (!running && live()) { running = true; requestAnimationFrame(tick); } };
+    steps?.addEventListener('ve:step', start);
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting; start(); }).observe(svg);
+  }
+
+  // Entrance: each block rises in once; numbers count up and bars grow as it arrives.
+  // Without JS, in print, or under reduced motion, everything shows its final state.
+  document.documentElement.classList.add('js-motion');
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      io.unobserve(e.target); e.target.classList.add('in');
+      for (const el of e.target.querySelectorAll('[data-count]')) {
+        const end = +el.dataset.count, dp = (el.dataset.count.split('.')[1] || '').length, t0 = performance.now();
+        const step = (t) => {
+          const k = Math.min(1, (t - t0) / 900);
+          el.textContent = (end * (1 - (1 - k) ** 3)).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+          if (k < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }
+    }
+  }, { rootMargin: '0px 0px -10% 0px' });
+  for (const el of document.querySelectorAll('main > *')) io.observe(el);
+}
+
+// reader replies (kit/reply.js, inlined before this); a page opened raw has none
+window.veReply?.page();
+
+// Last statement: kit/look.mjs reads this to tell that the whole script ran.
+document.documentElement.dataset.veKit = "ready";
+}
+</script>
+</body></html>

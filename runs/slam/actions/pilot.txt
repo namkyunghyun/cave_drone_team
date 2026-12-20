@@ -1,0 +1,11 @@
+r32_rescue_easy_s12853 같음 | INTEL(R) XEON(R) PLATINUM 8573C
+r32_rescue_easy_s55221_e20 같음 | AMD EPYC 7763 64-Core Processor                
+r32_rescue_easy_s40246_e20 다름 | lap_time_s: 357.7 -> 343.7 | collisions: [5] -> [2] | worst_hit_ms: [0.94] -> [0.5] | hits: [[342.1, 0.42], [343.3, 0.5], [347.7, 0.35], [352.2, 0.5], [356.9, 0.94]] -> [[342.1, 0.42], [343.3, 0.5]] | sim_other: {'mission': 'rescue', 'difficulty': '하', 'score': 357.7, 'laps_s': {'0': 357.7}, 'artifacts_found': 1, 'artifacts_total': 1, 'returned': [0], 'coverage': 0.091, 'final_drift_m': [1.83], 'distance_m': [917.7], 'time_s': 357.7} -> {'mission': 'rescue', 'difficulty': '하', 'score': 343.7, 'laps_s': {'0': 343.7}, 'artifacts_found': 1, 'artifacts_total': 1, 'returned': [0], 'coverage': 0.091, 'final_drift_m': [1.84], 'distance_m': [909.9], 'time_s': 343.7} | AMD EPYC 9V45 96-Core Processor                
+r32_rescue_easy_s107_e20 같음 | INTEL(R) XEON(R) PLATINUM 8573C
+r32_rescue_easy_s57274 같음 | AMD EPYC 7763 64-Core Processor                
+r32_rescue_easy_s0 같음 | INTEL(R) XEON(R) PLATINUM 8573C
+r32_rescue_easy_s4 같음 | AMD EPYC 7763 64-Core Processor                
+r32_rescue_easy_s91160_e20 다름 | lap_time_s: 314.7 -> 307.5 | collisions: [3] -> [1] | worst_hit_ms: [1.17] -> [0.55] | hits: [[306.9, 0.33], [312.5, 1.17], [313.2, 0.72]] -> [[306.3, 0.55]] | sim_other: {'mission': 'rescue', 'difficulty': '하', 'score': 314.7, 'laps_s': {'0': 314.7}, 'artifacts_found': 1, 'artifacts_total': 1, 'returned': [0], 'coverage': 0.109, 'final_drift_m': [0.57], 'distance_m': [807.4], 'time_s': 314.7} -> {'mission': 'rescue', 'difficulty': '하', 'score': 307.5, 'laps_s': {'0': 307.5}, 'artifacts_found': 1, 'artifacts_total': 1, 'returned': [0], 'coverage': 0.109, 'final_drift_m': [0.6], 'distance_m': [802.6], 'time_s': 307.5} | AMD EPYC 9V45 96-Core Processor                
+r32_rescue_easy_s80513_e20 같음 | INTEL(R) XEON(R) PLATINUM 8573C
+r32_rescue_easy_s65609 같음 | AMD EPYC 7763 64-Core Processor                
+시험 10개 중 8개 같음
