@@ -18,6 +18,9 @@ Landing       press down onto the base under our own control; the land command (
 Search        near the survivor: first places far from our track, then places the detector (6 m, +-60 deg) has
               not yet faced, from the positions and headings recorded on the way.
               Inside the search ball the drone turns at 1.2 rad/s so the detector sweeps all round as we pass.
+              With an exact target too: 20 s beside its place and nothing seen (our position has drifted), search.
+Small openings with an exact target, a frontier with few others within 3 m costs up to 10 m more: a crevice, not a
+              passage mouth (idea: information gain of frontiers, as in FUEL and TARE).
 Dead end      far from the survivor (> 100 m), 30 s without getting 5 m nearer: frontiers near our track since
               then, or further from the survivor than we have been, cost more each second (the east corridor).
               A frontier the window could not reach from inside three times is banned, not just forgotten: else
@@ -65,6 +68,7 @@ WIN_XY, WIN_Z = 20.0, 8.0  # m, half size of the planning window
 CLEAR_V = 1.5             # voxels (centre to rock centre) a passable voxel needs (~0.75 m)
 REPLAN_S = 2.0
 ROUTE_G_W = 0.3           # beyond the window: weight of the map cost to a breadcrumb against graph progress
+IG_R, IG_N, IG_W = 3.0, 30, 10.0   # frontier voxels within IG_R m of a frontier below IG_N: up to IG_W m more
 HYST_M = 5.0              # keep the current frontier goal unless another scores this much better
 CENTRE_W = 1.0            # path cost x (1 + CENTRE_W / clearance in voxels): small, so paths stay straight
 GOAL_MIN_M, GOAL_NEAR_W = 6.0, 10.0   # new goals nearer than this score this much per m worse (no brake-and-go)
@@ -93,6 +97,7 @@ TARGET_Z = 1.0            # m above the survivor we aim at
 LOOK_H = 2.0              # m: before a detection, stand off this far sideways from the target (the detector
                           # sees +-60 deg off the nose: straight below it sees nothing)
 LOOK_S = 10.0             # s within 3 m of the target with no detection: the target is off, search on
+HOLD_S = 20.0             # s beside the target's place (4 m across) with no detection: the same (drift kept us 3.4 m off)
 SEARCH_MIN_M = 5.0        # search ball round the given target: at least this radius, or the stated error
 SEE_M, SEE_DEG = 5.0, 50.0   # a search place is looked at once the detector (6 m, +-60 deg) had it this near, this
 LOOK_DT = 0.3                # far off the nose (margin); our pose is noted every LOOK_DT s near the search ball
@@ -415,6 +420,7 @@ class Team1Agent(Agent):
         self.next_plan = 0.0
         self.win = None
         self.survivor = None                # detector fix, odom frame
+        self.hold_t = None                  # since when beside the target's place
         self.target_done, self.look_t = False, None   # target place searched without a detection
         self.gps_off, self.gps_since = None, None
         self.last_t = None
@@ -602,12 +608,15 @@ class Team1Agent(Agent):
                     del self.mem[k]
         c = self._nearest_crumb(pos)
         idx = np.argwhere(win.cand)
-        for p, h in zip(win.centres(idx), win.hfloor[tuple(idx.T)]):
+        cp = win.centres(idx)
+        n_open = cKDTree(cp).query_ball_point(cp, IG_R, return_length=True) if len(cp) else []
+        for p, h, n in zip(cp, win.hfloor[tuple(idx.T)], n_open):
             k = key(p)
             if k not in self.mem and k not in self.banned:
-                self.mem[k] = {"p": p, "crumb": c, "fails": 0, "h": float(h)}
+                self.mem[k] = {"p": p, "crumb": c, "fails": 0, "h": float(h), "n": int(n)}
             elif k in self.mem:            # (a banned cell is in neither)
                 self.mem[k]["h"] = float(h)
+                self.mem[k]["n"] = int(n)
 
     def _plan(self, obs, pos):
         win = Window(self.map, pos, self.box)
@@ -713,6 +722,8 @@ class Team1Agent(Agent):
                         self.banned.add(k)
                         continue
                 s = c + self._aim_dist(p, aim) + FLOOR_W * max(0.0, e["h"] - FLOOR_OK_M)
+                if self.terr < 0.01:                 # error 20: mac86's choice (a new approach missed the survivor)
+                    s += IG_W * max(0.0, 1.0 - e.get("n", IG_N) / IG_N)   # a crevice, not a passage mouth
                 if np.linalg.norm(p - self.target) > self._search_r() + DWELL_R:   # not where the survivor is
                     near_t = float(dw_t[np.linalg.norm(dw_c - p, axis=1) < DWELL_R].sum())
                     s += DWELL_W * max(0.0, near_t - DWELL_S)
@@ -1281,6 +1292,10 @@ class Team1Agent(Agent):
         at_goal = self.phase == "explore" and self.goal_kind == "target" and self.goal is not None \
             and np.hypot(*(np.asarray(self.goal) - pos)[:2]) < 4.0
         open_alt = OPEN_ALT_GOAL if at_goal else OPEN_ALT
+        self.hold_t = None if not at_goal else obs.t if self.hold_t is None else self.hold_t
+        if at_goal and self.survivor is None and obs.t - self.hold_t > HOLD_S:
+            self.target_done = True
+            self.next_plan = 0.0
         if self.phase in ("explore", "back") and rd < open_alt and v[2] < 0.3 and not rock_above \
                 and not any(self.map.value(pos + [0, 0, h]) >= OCC_T for h in np.arange(1.0, OPEN_H + 0.1, 0.5)):
             v[2] = max(v[2], OPEN_VZ if rd < open_alt - 0.4 else 0.0)   # open above: stay up
