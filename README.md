@@ -5,7 +5,7 @@
 | 과제 | 에이전트 | 보고서 | 결과 요약 |
 |---|---|---|---|
 | **1. 경유점 PID** (0–1단계) | [`agents/team1_pid.py`](agents/team1_pid.py) + 경로 [`agents/team1_pid_route.json`](agents/team1_pid_route.json) | [`report/pid/중간보고서.md`](report/pid/중간보고서.md) | 녹화한 경로를 PID로 따라가 생존자 구조 후 귀환·착륙 (아래 표) |
-| **2. SLAM 텀 프로젝트** (2–7단계) | [`agents/team1.py`](agents/team1.py) (최종 v86) | [`report/slam/보고서.md`](report/slam/보고서.md) | 97 비행 실패 0. 오차 0 중앙값 307.2 s, 오차 20 중앙값 315.8 s |
+| **2. SLAM 텀 프로젝트** (2–7단계) | [`agents/team1.py`](agents/team1.py) (최종 v96) | [`report/slam/보고서.md`](report/slam/보고서.md) | 윈도우 시드 232개(오차 0 132, 오차 20 100) 실패 0. 오차 0 중앙값 300.4 s, 오차 20 중앙값 314.7 s |
 
 ### 읽는 순서
 
@@ -45,14 +45,17 @@ python -m cavesim.run --agent agents.team1_pid --map rescue_easy --drones 1 --li
 - SLAM 에이전트의 전용 뷰어(`viewer_team1/`)와 표준 뷰어를 한 비행에 같이 띄우려면 `python runs/slam/show.py <시드> [20]`. 전용 뷰어 화면 구성과 단축키는 [`viewer_team1/README.md`](viewer_team1/README.md).
 - SLAM 시험 기록(0.1 s 비행 csv + 결과 json)을 남기려면 `python runs/slam/run_slam.py <시드> 0 <태그>` (오차 20은 환경 변수 `SLAM_TERR=20`).
 
-### SLAM 에이전트 결과 (v86, 윈도우 PC)
+### SLAM 에이전트 결과 (v96, 윈도우 PC)
 
 | 조건 | 비행 | 성공 | 중앙값 (s) | 최대 (s) | 400 s 초과 | 가장 센 충돌 (m/s, 2.0이면 파손) |
 |---|---|---|---|---|---|---|
-| 교수님 시드 0–9, 오차 0 | 10 | 10/10 | 308.4 | 322.4 | 0 | 1.33 |
+| 교수님 시드 0–9, 오차 0 | 10 | 10/10 | 299.8 | 360.2 | 0 | 0.89 |
 | 교수님 시드 0–9, 오차 20 | 10 | 10/10 | 310.1 | 322.6 | 0 | 0.97 |
-| 오차 0 전체 | 45 | 45/45 | 307.2 | 363.4 | 0 | 1.33 |
-| 오차 20 전체 | 52 | 52/52 | 315.8 | 412.6 | 2 | 1.23 |
+| 오차 0 전체 | 132 | 132/132 | 300.4 | 360.2 | 0 | 1.55 |
+| 오차 20 전체 | 100 | 100/100 | 314.7 | 458.9 | 4 | 1.82 |
+
+v96으로 직접 돌린 비행은 6개이고, 나머지는 새로 더한 규칙이 켜지지 않아 같은 비행이 되는 이전 버전(v86, mac89, mac95)의 기록입니다. 근거: [`v96_채택.md`](docs/slam_개발기록/v96_채택.md).
+보고서의 수치는 아직 v86 기준입니다.
 
 시드별 표, 설계, 실패 사례 분석은 [SLAM 보고서](report/slam/보고서.md)에 있습니다.
 
@@ -78,7 +81,7 @@ python -m cavesim.run --agent agents.team1_pid --map rescue_easy --drones 1 --li
 cave_drone_team/
 ├── README.md                     + 이 안내(위) + 원본 README(아래)
 ├── agents/
-│   ├── team1.py                  ★ SLAM 에이전트 (최종 v86, 단일 파일)
+│   ├── team1.py                  ★ SLAM 에이전트 (최종 v96, 단일 파일)
 │   ├── team1_pid.py              ★ PID 경유점 추종 에이전트
 │   ├── team1_pid_route.json      ★ PID가 따라가는 녹화 경로 (경유점 402개)
 │   ├── planner.py                  데모 에이전트 vDEMO (읽기만, 복사하지 않음)
@@ -95,7 +98,7 @@ cave_drone_team/
 ├── docs/
 │   ├── student_guide.md            과제 가이드 (원본)
 │   ├── sensors.md                  센서 모델 (원본)
-│   ├── slam_개발기록/            + SLAM 버전별 개발 기록 40여 개 (v01–v86, 기각한 시도 포함)
+│   ├── slam_개발기록/            + SLAM 버전별 개발 기록 40여 개 (v01–v96, 기각한 시도 포함)
 │   │   └── README.md             +   버전별 결과 표와 문서 목록
 │   └── team1_작업노트/           + 팀 내부 작업 노트 (PC 간 인수인계, 제출 결정 기록)
 ├── experiments/
