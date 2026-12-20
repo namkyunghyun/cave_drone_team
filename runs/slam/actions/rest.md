@@ -1,4 +1,4 @@
-# r32 GitHub Actions 결과: 324 / 325개
+# r32 GitHub Actions 결과: 325 / 325개
 
 | 비행 | 성공 | 랩 타임 (s) | 가장 센 충돌 (m/s) | 에이전트 오류 | 비고 |
 |---|---|---|---|---|---|
@@ -228,6 +228,7 @@
 | rescue_easy_s87834 | O | 292.2 | 0.5 | 0 |  |
 | rescue_easy_s92857_e20 | O | 303.4 | 0.5 | 0 |  |
 | rescue_easy_s16241 | O | 280.3 | 0.49 | 0 |  |
+| rescue_easy_s30157_e20 | O | 309.5 | 0.49 | 0 |  |
 | rescue_easy_s33021 | O | 289.5 | 0.49 | 0 |  |
 | rescue_easy_s62596 | O | 286.2 | 0.49 | 0 |  |
 | rescue_easy_s96357_e20 | O | 282.6 | 0.49 | 0 |  |
@@ -327,16 +328,16 @@
 | rescue_easy_s96989 | O | 288.7 | 0.0 | 0 |  |
 | rescue_easy_s98281_e20 | O | 308.5 | 0.0 | 0 |  |
 
-서버 AMD EPYC 7763 64-Core Processor: 기존과 같음 38 / 61대
+서버 AMD EPYC 7763 64-Core Processor: 기존과 같음 41 / 64대
 
-서버 AMD EPYC 9V45 96-Core Processor: 기존과 같음 0 / 29대
+서버 AMD EPYC 9V45 96-Core Processor: 기존과 같음 0 / 32대
 
-서버 AMD EPYC 9V74 80-Core Processor: 기존과 같음 0 / 44대
+서버 AMD EPYC 9V74 80-Core Processor: 기존과 같음 0 / 51대
 
-서버 INTEL(R) XEON(R) PLATINUM 8573C: 기존과 같음 13 / 27대
+서버 INTEL(R) XEON(R) PLATINUM 8573C: 기존과 같음 17 / 31대
 
-서버 Intel(R) Xeon(R) 6973P-C: 기존과 같음 5 / 6대
+서버 Intel(R) Xeon(R) 6973P-C: 기존과 같음 7 / 8대
 
-서버 Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz: 기존과 같음 3 / 6대
+서버 Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz: 기존과 같음 4 / 7대
 
-못 돌린 비행: rescue_easy_s30157_e20
+못 돌린 비행: 없음
