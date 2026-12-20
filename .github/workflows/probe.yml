@@ -1,0 +1,60 @@
+# 기존 윈도우 PC와 똑같은 비행이 나오는 서버 설정을 찾는다(민감한 두 시드만 비행).
+name: r32-same-environment
+on:
+  push:
+    branches: [r32-actions]
+    paths: ['.github/workflows/probe.yml']
+permissions: {contents: write}
+jobs:
+  probe:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022]
+        set: [default, haswell, haswell-noavx512, nofma]
+        n: [1, 2]
+        exclude: [{os: windows-2022, set: default}]
+    env: {SUITE_N: '2'}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with: {ref: r32-actions}
+      - name: python
+        shell: pwsh
+        run: |
+          & "$env:CONDA\Scripts\conda.exe" create -y -q -p C:\sim --override-channels -c conda-forge python=3.12.16 pybullet=3.25 numpy=2.5.4 scipy=1.18.1 "libblas=*=*openblas" scikit-image trimesh "websockets>=13" threadpoolctl
+          if ($LASTEXITCODE) { exit 1 }
+          & "$env:CONDA\Scripts\conda.exe" list -p C:\sim
+      - name: probe
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\sim;C:\sim\Library\bin;C:\sim\Scripts;$env:PATH"
+          $env:CPU_NAME = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+          $env:ROUND = "${{ matrix.os }}_${{ matrix.set }}"
+          if ("${{ matrix.set }}" -like "haswell*") { $env:OPENBLAS_CORETYPE = "Haswell" }
+          if ("${{ matrix.set }}" -eq "haswell-noavx512") { $env:NPY_DISABLE_CPU_FEATURES = "AVX512F AVX512CD AVX512_SKX AVX512_CLX AVX512_CNL AVX512_ICL AVX512_SPR X86_V4" }
+          if ("${{ matrix.set }}" -eq "nofma") { $env:OPENBLAS_CORETYPE = "Sandybridge"; $env:NPY_DISABLE_CPU_FEATURES = "FMA3 AVX2 X86_V3 AVX512F AVX512CD AVX512_SKX AVX512_CLX AVX512_CNL AVX512_ICL AVX512_SPR X86_V4" }
+          python -X utf8 docs/rebuild/tools/gha_probe.py ${{ matrix.n }}
+          mkdir out -Force | Out-Null
+          python -X utf8 -c "import numpy,platform,threadpoolctl,json;print(platform.version());print(json.dumps(threadpoolctl.threadpool_info()));numpy.show_config()" > "out/env_$($env:ROUND)_${{ matrix.n }}.txt" 2>&1
+          (Get-Item C:\Windows\System32\ucrtbase.dll).VersionInfo.ProductVersion >> "out/env_$($env:ROUND)_${{ matrix.n }}.txt"
+          & "$env:CONDA\Scripts\conda.exe" list -p C:\sim >> "out/env_$($env:ROUND)_${{ matrix.n }}.txt"
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'probe-${{ matrix.os }}-${{ matrix.set }}-${{ matrix.n }}', path: out}
+  save:
+    needs: probe
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: r32-actions}
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'probe-*', path: got, merge-multiple: true}
+      - run: |
+          mkdir -p runs/slam/actions/env; cp -r got/. runs/slam/actions/env/
+          git config user.name github-actions; git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -f runs/slam/actions/env; git commit -m "같은 환경 찾기 결과"; git pull --rebase; git push
