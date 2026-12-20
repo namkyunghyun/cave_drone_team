@@ -3,13 +3,13 @@
 | 비행 | 성공 | 랩 타임 (s) | 가장 센 충돌 (m/s) | 에이전트 오류 | 비고 |
 |---|---|---|---|---|---|
 
-서버 AMD EPYC 7763 64-Core Processor: 기존과 같음 0 / 6대
+서버 AMD EPYC 7763 64-Core Processor: 기존과 같음 0 / 17대
 
-서버 AMD EPYC 9V45 96-Core Processor: 기존과 같음 0 / 2대
+서버 AMD EPYC 9V45 96-Core Processor: 기존과 같음 0 / 4대
 
-서버 AMD EPYC 9V74 80-Core Processor: 기존과 같음 0 / 5대
+서버 AMD EPYC 9V74 80-Core Processor: 기존과 같음 0 / 8대
 
-서버 INTEL(R) XEON(R) PLATINUM 8573C: 기존과 같음 0 / 6대
+서버 INTEL(R) XEON(R) PLATINUM 8573C: 기존과 같음 0 / 10대
 
 서버 Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz: 기존과 같음 0 / 1대
 
