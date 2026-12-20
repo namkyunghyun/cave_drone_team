@@ -1,29 +1,27 @@
-# r32 남은 검증 325회를 윈도우 서버에서 나눠 돌린다. 이미 결과를 아는 10회가 똑같이 나와야 시작한다.
+# r32 남은 검증 325회를 윈도우 서버에서 나눠 돌린다. 기존 윈도우 결과를 그대로 재현한 서버만 비행하고,
+# 재현하지 못한 서버의 몫은 다음 차례에 다른 서버가 맡는다(3차까지).
 name: r32-validation
 on:
   push:
     branches: [r32-actions]
     paths: ['.github/workflows/r32.yml', 'docs/rebuild/tools/gha.py']
-permissions:
-  contents: write
+permissions: {contents: write}
 concurrency: r32-validation
 jobs:
-  fly_pilot:
-    name: pilot ${{ matrix.i }}
+  fly1:
+    name: fly1 ${{ matrix.i }}
     runs-on: windows-2022
     timeout-minutes: 350
-    strategy:
-      fail-fast: false
-      matrix:
-        i: [0, 1, 2, 3, 4]
-    env: {SUITE_N: '2', SET: pilot, OF: '5'}
-    steps: &steps
+    strategy: {fail-fast: false, matrix: {i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]}}
+    env: {SUITE_N: '2', ROUND: '1'}
+    steps: &fly
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
+        with: {ref: r32-actions}
       - name: python
         shell: pwsh
         run: |
-          & "$env:CONDA\Scripts\conda.exe" create -y -q -p C:\sim --override-channels -c conda-forge python=3.12 pybullet=3.25 numpy=2.5.4 scipy=1.18.1 "libblas=*=*openblas" scikit-image trimesh "websockets>=13"
+          & "$env:CONDA\Scripts\conda.exe" create -y -q -p C:\sim --override-channels -c conda-forge python=3.12.16 pybullet=3.25 numpy=2.5.4 scipy=1.18.1 "libblas=*=*openblas" scikit-image trimesh "websockets>=13"
           if ($LASTEXITCODE) { exit 1 }
           & "$env:CONDA\Scripts\conda.exe" list -p C:\sim
       - name: fly
@@ -32,49 +30,53 @@ jobs:
           $env:PATH = "C:\sim;C:\sim\Library\bin;C:\sim\Scripts;$env:PATH"
           $env:CPU_NAME = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
           $env:SLAM_HOST = "github-actions"
-          python -X utf8 docs/rebuild/tools/gha.py run $env:SET ${{ matrix.i }} $env:OF
+          python -X utf8 docs/rebuild/tools/gha.py run ${{ matrix.i }} 20
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: '${{ env.SET }}-${{ matrix.i }}', path: out, if-no-files-found: warn}
-  check:
-    needs: fly_pilot
+        with: {name: 'rest-${{ env.ROUND }}-${{ matrix.i }}', path: out, if-no-files-found: ignore}
+  save1:
+    needs: fly1
     if: always()
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {pattern: 'pilot-*', path: got, merge-multiple: true}
-      - name: compare and save
-        run: |
-          mkdir -p runs/slam/actions/pilot; cp -r got/. runs/slam/actions/pilot/ || true
-          set +e; python3 docs/rebuild/tools/gha.py check got > runs/slam/actions/pilot.txt 2>&1; code=$?; set -e
-          cat runs/slam/actions/pilot.txt | tee -a "$GITHUB_STEP_SUMMARY"
-          git config user.name github-actions; git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add -f runs/slam/actions; git commit -m "r32 Actions 시험 비행 결과"; git pull --rebase; git push
-          exit $code
-  fly_rest:
-    needs: check
-    name: rest ${{ matrix.i }}
-    runs-on: windows-2022
-    timeout-minutes: 350
-    strategy:
-      fail-fast: false
-      matrix:
-        i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
-    env: {SUITE_N: '2', SET: rest, OF: '20'}
-    steps: *steps
-  collect:
-    needs: fly_rest
-    if: ${{ always() && needs.fly_rest.result != 'skipped' }}
-    runs-on: ubuntu-latest
-    steps:
+    env: {ROUND: '1'}
+    steps: &save
       - uses: actions/checkout@v4
         with: {ref: r32-actions}
       - uses: actions/download-artifact@v4
-        with: {pattern: 'rest-*', path: got, merge-multiple: true}
+        with: {pattern: 'rest-${{ env.ROUND }}-*', path: got, merge-multiple: true}
       - run: |
-          mkdir -p runs/slam/actions/rest; cp -r got/. runs/slam/actions/rest/
-          python3 docs/rebuild/tools/gha.py report got > runs/slam/actions/rest.md; head -40 runs/slam/actions/rest.md >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p got runs/slam/actions/rest; cp -r got/. runs/slam/actions/rest/
+          python3 docs/rebuild/tools/gha.py report runs/slam/actions/rest > runs/slam/actions/rest.md; tail -8 runs/slam/actions/rest.md >> "$GITHUB_STEP_SUMMARY"
           git config user.name github-actions; git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add -f runs/slam/actions; git commit -m "r32 Actions 남은 검증 결과"; git pull --rebase; git push
+          git add -f runs/slam/actions; git commit -m "r32 Actions 결과 ${ROUND}차" || exit 0; git pull --rebase; git push
+  fly2:
+    needs: save1
+    if: ${{ !cancelled() && needs.save1.result == 'success' }}
+    name: fly2 ${{ matrix.i }}
+    runs-on: windows-2022
+    timeout-minutes: 350
+    strategy: {fail-fast: false, matrix: {i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]}}
+    env: {SUITE_N: '2', ROUND: '2'}
+    steps: *fly
+  save2:
+    needs: fly2
+    if: always()
+    runs-on: ubuntu-latest
+    env: {ROUND: '2'}
+    steps: *save
+  fly3:
+    needs: save2
+    if: ${{ !cancelled() && needs.save2.result == 'success' }}
+    name: fly3 ${{ matrix.i }}
+    runs-on: windows-2022
+    timeout-minutes: 350
+    strategy: {fail-fast: false, matrix: {i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]}}
+    env: {SUITE_N: '2', ROUND: '3'}
+    steps: *fly
+  save3:
+    needs: fly3
+    if: always()
+    runs-on: ubuntu-latest
+    env: {ROUND: '3'}
+    steps: *save
