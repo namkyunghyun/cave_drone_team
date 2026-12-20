@@ -1,21 +1,28 @@
 # 제출 파일 (Team1)
 
-**제출할 파일은 `agents/team1.py` 하나입니다. 버전은 v96입니다.**
-> **윈도우 현재 최종 모델: v96 (`agents/team1.py`) — `FINAL_WINDOWS.md` 참고.**
+**제출할 파일은 `agents/team1.py` 하나입니다. 버전은 r32입니다.**
+> **윈도우 현재 최종 모델: r32 (`agents/team1.py`) — `FINAL_WINDOWS.md` 참고.**
 
 
 | 항목 | 내용 |
 |---|---|
 | 제출 파일 | `agents/team1.py` (클래스 `Team1Agent`, 끝에 `Agent = Team1Agent`) |
-| 버전 | v96 = v86 + 오차 0에서만 작은 틈 벌점(mac95) + 생존자 좌표 앞에서 20 s 넘게 감지 못 하면 주변 수색(mac96) |
+| 버전 | r32 = mac89를 바탕으로 한 재설계(`rebuild` 브랜치): 비행 시간이 가장 짧은 경로, 새 수색, 끝없는 대기 제거 |
 | 기준 브랜치 | **`main`** (윈도우에서 검증된 것만 반영) |
-| git 태그 | `slam-v96` |
-| 시험 스냅샷 | `runs/slam/snapshots/team1_w96.py` (= `team1_mac96.py`, sha256 `61ae108a515853b3`; 제출본과 docstring만 다름) |
-| sha256 앞 16자 | LF로 통일: `bb7a32282e296bd4` |
+| git 태그 | `slam-r32` |
+| 시험 스냅샷 | `runs/slam/snapshots/team1_r32.py` (sha256 `e38cbb07669c5308`; 제출본과 docstring만 다름) |
+| sha256 앞 16자 | LF로 통일: `dc9899ceb7c0270d` |
 | 의존성 | numpy, scipy, `cavesim.api` (`environment.yml`에 있음) |
 | 실행 | `python -m cavesim.run --agent agents.team1 --map rescue_easy --drones 1 --lidar lite [--target-error 20]` |
 
-## 검증 (윈도우, 서로 다른 시드: 오차 0 132개, 오차 20 100개)
+## 검증 (윈도우, 오차 0 92개, 오차 20 97개)
+
+- 실패 0
+- 오차 0: 평균 291.0 s, 중앙값 289.6 s, 최대 351.7 s, 최대 충돌 **1.69 m/s**(12853. 2.0이면 파손)
+- 오차 20: 평균 303.3 s, 중앙값 298.1 s, 최대 357.7 s, 최대 충돌 1.33 m/s
+- r32로 직접 돌린 것은 105개이고 나머지는 같은 비행이 되는 r30·r31의 기록. 자세히: `docs/slam_개발기록/r32_채택.md`
+
+## 이전 검증: v96 (윈도우, 서로 다른 시드: 오차 0 132개, 오차 20 100개)
 
 - 실패 0 (오차 0 132개, 오차 20 100개)
 - 오차 0: 평균 302.6 s, 중앙값 300.4 s, 최대 360.2 s, 400 s 초과 0, 최대 충돌 1.55 m/s
@@ -33,6 +40,7 @@
 
 ## 이전 제출본
 
+- v96: 태그 `slam-v96`, `runs/slam/snapshots/team1_w96.py`.
 - v86: 태그 `slam-v86`, `runs/slam/snapshots/team1_w86.py`.
 - v74: 태그 `slam-v74`, `submission-v74`, 백업 `runs/slam/snapshots/team1_v74_final.py` (sha256 `cb26af7d18231fb1`). 74개 실패 0, 오차 0 중앙값 311.4 / 최대 346.5, 오차 20 중앙값 328.3 / 최대 436.3, 최대 충돌 1.66.
 

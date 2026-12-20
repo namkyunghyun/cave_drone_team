@@ -18,20 +18,17 @@ Landing       press down onto the base under our own control; the land command (
 Search        near the survivor: first places far from our track, then places the detector (6 m, +-60 deg) has
               not yet faced, from the positions and headings recorded on the way.
               Inside the search ball the drone turns at 1.2 rad/s so the detector sweeps all round as we pass.
-              With an exact target too: 20 s beside its place and nothing seen (our position has drifted), search.
-Small openings with an exact target, a frontier with few others within 3 m costs up to 10 m more: a crevice, not a
-              passage mouth (idea: information gain of frontiers, as in FUEL and TARE).
+With an inexact target (up to 20 m off) the place that shows the most new floor per second comes first, openings
+              beyond the planning window compete too, and a search place chosen a third time is given up.
 Dead end      far from the survivor (> 100 m), 30 s without getting 5 m nearer: frontiers near our track since
               then, or further from the survivor than we have been, cost more each second (the east corridor).
               A frontier the window could not reach from inside three times is banned, not just forgotten: else
               it came back and, just beyond the window, looked cheap again (back and forth between two of them).
-Path          the way to the chosen goal comes from a second search in which narrow places (rock within ~1.2 m,
-              where we fly slowly) cost 1.8 times, so the drone takes the quicker, not the shorter, way.
+Path          the way to a goal, and the way home, is the one with the least flight time, not the least length.
 Speed         a carrot pulled in short near rock keeps up to twice the speed (horizontal only); with rock within
               1 m at most 2 m/s horizontally (a ledge can show up 1 m ahead in a narrow gap).
 Hard hits     climbing while the nearest rock comes 0.3 m closer in 0.5 s: climb at most 0.5 m/s for 1 s, and
-              not at all within 1.3 m (the LiDAR cannot see straight up; the ceiling suction did the rest), only
-              below 1 m/s across (faster, the closing rock is a wall we pass, not a ceiling). Pressing
+              not at all within 1.3 m (the LiDAR cannot see straight up; the ceiling suction did the rest). Pressing
               down onto the base: falling 0.3 m/s faster than asked (floor turbulence), brake upward.
 
 Ideas from agents/planner.py (vDEMO), written anew here: log-odds with free-space carving, frontiers at the edge of
@@ -80,6 +77,7 @@ FLOOR_OK_M = 3.0          # frontiers higher than this above the floor below the
 FLOOR_W = 2.0             # ... cost this much per metre more (high ones are mostly ceiling the LiDAR cannot see)
 MEM_CELL = 2.0            # m, frontier memory cell
 GOAL_PATIENCE_S = 8.0     # s without getting 0.5 m nearer the frontier we chase: give it up for good
+DZ_NEAR_M, DZ_FAR_M = 150.0, 200.0   # m across: DZ_W counts in full nearer than the first, not at all past the second
 DZ_W = 5.0                # height counts this much more in the distance to the survivor: caves are stacked levels
                           # (idea and value from agents/planner.py)
 DWELL_CELL = 2.0          # m, cell of the dwell map (s spent exploring in each cell)
@@ -97,12 +95,21 @@ TARGET_Z = 1.0            # m above the survivor we aim at
 LOOK_H = 2.0              # m: before a detection, stand off this far sideways from the target (the detector
                           # sees +-60 deg off the nose: straight below it sees nothing)
 LOOK_S = 10.0             # s within 3 m of the target with no detection: the target is off, search on
-HOLD_S = 20.0             # s beside the target's place (4 m across) with no detection: the same (drift kept us 3.4 m off)
+REVISIT_M, REVISIT_N = 2.0, 3   # a search place (within this) chosen this many times over: given up after that
+STAY_M, STAY_S = 3.0, 20.0   # searching, and no further than this from one spot for this many s: give the goal up
+HOLD_DZ_M, HOLD_SEARCH_S, SKIP_M = 3.5, 7.0, 3.0   # ... this far above/below it, too; a search place: this long, then
+#                           the cells this near it are dropped from the search
+HOLD_M, HOLD_S = 1.0, 4.0   # this near the place beside the survivor for this many s and no rescue: go on
 SEARCH_MIN_M = 5.0        # search ball round the given target: at least this radius, or the stated error
 SEE_M, SEE_DEG = 5.0, 50.0   # a search place is looked at once the detector (6 m, +-60 deg) had it this near, this
 LOOK_DT = 0.3                # far off the nose (margin); our pose is noted every LOOK_DT s near the search ball
 SEARCH_LOOK_M = 4.0       # a place within this of where we have flown counts as looked at (detector 6 m, +-60 deg)
 SEARCH_LOW_M = 1.5        # search places at most this high over the floor (the detector sees +-60 deg off the nose)
+RATE_R, RATE_T0 = 4.5, 4.0   # search: unseen floor within this of a place, per (time to get there + this many s)
+ONWARD_S = 60.0           # s of searching after which frontiers no longer compete with the places on the map
+RATE_NEW, RATE_KEEP = 150.0, 1.25   # a frontier in the ball counts as this many unseen cells; the chased one x this
+RATE_H = 3.0              # m: places to look from are at most this high over the floor
+EDGE_M = 2.0              # m: search this far past the stated error (our odometry is metres off by then, too)
 SEARCH_SPIN = 1.2         # rad/s yaw while inside the search ball: the detector looks all round as we go
 RESCUED_M = 2.7           # survivor fix this close = rescued (the rule: 3 m, in sight; a detection is in sight)
 
@@ -139,6 +146,7 @@ LEAN_V, LEAN_CLEAR_M = 0.6, 2.0   # a blind climb drifts sideways to open space:
 CLOSE_M, CLOSE_DR, CLOSE_CLIMB_V, CLOSE_HOLD_S = 2.0, 0.3, 0.5, 1.0   # rock closing in while we climb: slow
 CLOSE_VXY = 1.0          # ... armed only below this ground speed (faster, the closing rock is a wall we pass)
 CLOSE_STOP_M = 1.3        # ... and with it this close, stop climbing (0.5 m/s was still sucked up to 1.1)
+SLANT_V = 1.5             # m/s across from which the way ahead and up is checked instead of straight above
 VZ_BLIND = 0.3            # m/s up while the space above is not mapped free (the LiDAR cannot see up there)
 
 # ---- home
@@ -250,6 +258,81 @@ class VoxelMap:
         return int(self.L[tuple(c)])
 
 
+# ============================================================================ time-optimal paths
+T_VXY, T_VZ = 3.0, 1.2    # m/s across and up/down: what a path costs is the time it takes
+SLOW_M, SLOW_X = (0.75, 1.0, 1.25, 1.75), (1.8, 1.6, 1.25, 1.0)   # ... x this with rock that near (see _limit)
+WIN_G = 1.00              # window costs in metres = time x T_VXY x this (keeps the balance with the frontier score)
+NB13 = np.array([(x, y, z) for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1) if (x, y, z) > (0, 0, 0)])
+
+
+def slowdown(clear):
+    return np.interp(np.asarray(clear) * RES, SLOW_M, SLOW_X)
+
+
+def leg_time(d):
+    d = np.asarray(d, float)
+    return np.maximum(np.hypot(d[..., 0], d[..., 1]) / T_VXY, np.abs(d[..., 2]) / T_VZ)
+
+
+def time_search(pas, weight, start):
+    """Times from voxel `start` over the passable voxels (26 neighbours, weight = slowdown per voxel), and parents;
+    both flat arrays over the grid (inf / -1: not reached). The rim of pas must be False."""
+    shape = pas.shape
+    flat = np.flatnonzero(pas)
+    node = np.full(pas.size, -1, np.int64)
+    node[flat] = np.arange(len(flat))
+    w = weight.reshape(-1)[flat]
+    strides = np.array([shape[1] * shape[2], shape[2], 1])
+    rows, cols, cost = [], [], []
+    for d in NB13:
+        nb = node[flat + int(d @ strides)]
+        ok = np.flatnonzero(nb >= 0)
+        step = float(leg_time(d * RES)) + 0.02 * RES * float(np.linalg.norm(d))   # (the length breaks ties)
+        rows.append(ok); cols.append(nb[ok]); cost.append(0.5 * (w[ok] + w[nb[ok]]) * step)
+    G = coo_matrix((np.concatenate(cost), (np.concatenate(rows), np.concatenate(cols))),
+                   shape=(len(flat), len(flat))).tocsr()
+    s = int(node[int(np.ravel_multi_index(tuple(start), shape))])
+    dist, pred = cs_dijkstra(G, directed=False, indices=s, return_predecessors=True)
+    g, par = np.full(pas.size, np.inf), np.full(pas.size, -1, np.int64)
+    g[flat] = dist
+    has = pred >= 0
+    par[flat[has]] = flat[pred[has]]
+    return g, par
+
+
+def chain(par, v, shape):
+    out = []
+    while v >= 0:
+        out.append(v)
+        v = int(par[v])
+    return np.array(np.unravel_index(np.array(out[::-1]), shape)).T
+
+
+def straighten(cells, cmin, pas, clear):
+    """Drop points of a grid path while the straight leg stays passable and is no slower than what it replaces."""
+    raw = VoxelMap.centre(cells + cmin)
+    if len(raw) < 3:
+        return raw
+    cum = np.r_[0.0, np.cumsum(leg_time(np.diff(raw, axis=0)) * slowdown(clear[tuple(cells[1:].T)]))]
+
+    def ok(i, j):
+        n = int(np.linalg.norm(raw[j] - raw[i]) / (RES * 0.5)) + 2
+        q = tuple((VoxelMap.cell(raw[i] + (raw[j] - raw[i]) * np.linspace(0, 1, n)[:, None]) - cmin).T)
+        return bool(np.all(pas[q])) and leg_time(raw[j] - raw[i]) * slowdown(clear[q]).mean() <= cum[j] - cum[i] + 1e-6
+    out, i = [raw[0]], 0
+    while i < len(raw) - 1:
+        j, best, miss = i + 2, i + 1, 0
+        while j < len(raw) and miss < SMOOTH_LOOK:
+            if ok(i, j):
+                best, miss = j, 0
+            else:
+                miss += 1
+            j += 1
+        out.append(raw[best])
+        i = best
+    return np.array(out)
+
+
 # ============================================================================ planning window
 class Window:
     """Passable voxels, clearance, frontiers and one Dijkstra run, around the drone."""
@@ -314,10 +397,7 @@ class Window:
         shape = self.size
         n = int(np.prod(shape))
         pas = self.pas.reshape(-1).copy()
-        cost = (1.0 + CENTRE_W / np.maximum(self.clear, 1.0)).reshape(-1) * RES   # a little toward the middle
-        tcost = cost * np.where(self.clear < TIGHT_CLEAR_V, TIGHT_X, 1.0).reshape(-1)   # the time it takes there
         s = self.index(start_p)
-        self.par_t = None
         if s is None:
             self.g, self.par = np.full(n, np.inf).reshape(shape), np.full(n, -1, np.int64)
             return
@@ -328,65 +408,17 @@ class Window:
         for v in near:
             if not self.occ.reshape(-1)[v]:
                 pas[v] = True
-        strides = np.array([shape[1] * shape[2], shape[2], 1])
-        offs = [int(d @ strides) for d in NB6]
-
-        def run(cost):
-            g = np.full(n, np.inf)
-            par = np.full(n, -1, np.int64)
-            g[st] = 0.0
-            heap = [(0.0, st)]
-            k = 0
-            while heap and k < budget:
-                d0, u = heapq.heappop(heap)
-                if d0 > g[u]:
-                    continue
-                k += 1
-                for o in offs:
-                    v = u + o
-                    if pas[v]:
-                        nd = d0 + cost[v]
-                        if nd < g[v]:
-                            g[v] = nd
-                            par[v] = u
-                            heapq.heappush(heap, (nd, v))
-            return g, par
-        g, par = run(cost)
-        self.g, self.par = g.reshape(shape), par
-        self.st, self.par_t = st, (run(tcost)[1] if getattr(self, "timed", False) else None)
+        pas = pas.reshape(shape)
+        pas[[0, -1], :, :] = pas[:, [0, -1], :] = pas[:, :, [0, -1]] = False
+        pas[tuple(s)] = True                 # (also from a voxel the map calls rock: we are there)
+        self.pas_s = pas
+        g, self.par = time_search(pas, slowdown(self.clear), s)
+        self.g, self.st = (g * T_VXY * WIN_G).reshape(shape), st
 
     def path_to(self, idx):
-        shape = self.size
-        v0 = int(np.ravel_multi_index(tuple(idx), shape))
-        for par in ([self.par_t] if self.par_t is not None else []) + [self.par]:
-            v, out = v0, []
-            while v >= 0 and len(out) <= len(par):
-                out.append(v)
-                v = int(par[v])
-            if out[-1] == getattr(self, "st", out[-1]) or par is self.par:   # the time chain reaches us, else v74's
-                break
-        return self.centres(np.array(np.unravel_index(np.array(out[::-1]), shape)).T)
-
-    def line_free(self, a, b):
-        n = int(np.linalg.norm(b - a) / (RES * 0.5)) + 1
-        for t in np.linspace(0, 1, n + 1):
-            i = self.index(a + (b - a) * t)
-            if i is None or not self.pas[tuple(i)]:
-                return False
-        return True
-
-    def smooth(self, path):
-        """Drop points while the straight line between the kept ones stays in passable space."""
-        if len(path) < 3:
-            return path
-        out, i = [path[0]], 0
-        while i < len(path) - 1:
-            j = len(path) - 1
-            while j > i + 1 and not self.line_free(path[i], path[j]):
-                j -= 1
-            out.append(path[j])
-            i = j
-        return np.array(out)
+        """The straightened path to voxel idx."""
+        return straighten(chain(self.par, int(np.ravel_multi_index(tuple(idx), self.size)), self.size),
+                          self.cmin, self.pas_s, self.clear)
 
 
 # ============================================================================ agent
@@ -409,6 +441,8 @@ class Team1Agent(Agent):
         self.stall_trail, self.stall_s = [], 0.0   # places since then, and for how long
         self.dwell = {}                     # dwell cell -> s spent exploring there
         self.looks, self.look_next = [], 0.0   # (x, y, z, yaw) near the search ball, every LOOK_DT s
+        self.tried_vox = set()              # cells already checked against the looks up to looks_done
+        self.seen_vox, self.looks_done = set(), 0   # voxels the detector has faced; looks already counted in
         self.banned = set()                 # memory cells reached or given up: never remembered again
         self.chase = (None, np.inf, 0.0)    # (goal key, best distance to it, when it last got 0.5 m better)
         self.path, self.goal, self.goal_kind, self.goal_key = None, None, "", None
@@ -419,9 +453,13 @@ class Team1Agent(Agent):
         self.hpath, self.hprog, self.htried = None, 0, False   # whole-map return path, our segment on it
         self.next_plan = 0.0
         self.win = None
+        self.stay_p, self.stay_t = None, 0.0   # the watchdog's spot, and since when
+        self.skips = []                     # search places held without a detection
+        self.legs, self.leg = [], None      # search places chosen so far; the one we are on the way to
+        self.search_t = None                # when the search began
+        self.hold_t, self.too_far = None, False   # standing beside the survivor since; seen, but out of reach from there
         self.survivor = None                # detector fix, odom frame
-        self.hold_t = None                  # since when beside the target's place
-        self.target_done, self.look_t = False, None   # target place searched without a detection
+        self.target_done, self.look_t = self.terr > SEARCH_MIN_M, None   # target place searched without a detection
         self.gps_off, self.gps_since = None, None
         self.last_t = None
         self.prev_z = None
@@ -620,7 +658,6 @@ class Team1Agent(Agent):
 
     def _plan(self, obs, pos):
         win = Window(self.map, pos, self.box)
-        win.timed = abs(self.terr - 20.0) < 0.01   # paths kept off rock only with the 20 m target error (v79b, tested)
         win.dijkstra(pos)
         self.win = win
         if self.phase == "back":
@@ -648,6 +685,8 @@ class Team1Agent(Agent):
             dt = np.linalg.norm(ctr - aim, axis=1)
             if self.survivor is not None:
                 near = dt < 2.0
+                if self.too_far:
+                    near &= np.linalg.norm(ctr - self.survivor, axis=1) < RESCUED_M - 0.3
                 sc = win.g[tuple(idx.T)] + 3 * dt
             else:                                # not seen yet: a place beside it, with the target in view
                 hd = np.linalg.norm((ctr - self.target)[:, :2], axis=1)
@@ -662,18 +701,23 @@ class Team1Agent(Agent):
             if best is None and self.survivor is None and self._searching():
                 R = self._search_r()
                 inball = (np.linalg.norm(ctr - self.target, axis=1) <= R) & (win.hfloor[tuple(idx.T)] <= SEARCH_LOW_M)
+                if self.skips:
+                    inball &= cKDTree(np.array(self.skips)).query(ctr)[0] > SKIP_M
                 if np.any(inball):
-                    # near our track = looked at (fast); when that runs out: only what the detector's cone saw
-                    # (we passed 2 m from the survivor facing away and searched on elsewhere)
-                    open_ = cKDTree(np.array(self.crumbs)).query(ctr[inball])[0] > SEARCH_LOOK_M \
-                        if self.crumbs else np.ones(int(inball.sum()), bool)
-                    if not np.any(open_):
-                        open_ = ~self._seen(ctr[inball])
-                    if np.any(open_):
-                        c2 = ctr[inball][open_]
-                        sc2 = win.g[tuple(idx[inball][open_].T)] + np.linalg.norm(c2 - self.target, axis=1)
-                        j = int(np.argmin(sc2))
-                        best, best_s, kind = c2[j], float(sc2[j]), "search"
+                    cells = ctr[inball]
+                    un = cells[~self._faced(win, cells, idx[inball])]
+                    k = np.flatnonzero((win.hfloor[tuple(idx.T)] <= RATE_H) & np.all((idx + win.cmin) % 2 == 0, axis=1))
+                    if self.skips and len(k):        # (the cells round it are gone, but those further off still count)
+                        k = k[cKDTree(np.array(self.skips)).query(ctr[k])[0] > SKIP_M]
+                    if len(un) and len(k):
+                        gain = cKDTree(un).query_ball_point(ctr[k], RATE_R, return_length=True)
+                        rate = gain / (win.g[tuple(idx[k].T)] / (T_VXY * WIN_G) + RATE_T0)
+                        j = int(np.argmax(rate))
+                        if gain[j] > 0:
+                            best, best_s, kind = ctr[k[j]], -float(rate[j]), "search"
+                fk = self._onward(win, pos, obs.t, -best_s if best is not None else 0.0)
+                if fk is not None:
+                    best, best_s, kind, self.goal_key = self.mem[fk]["p"], -1.0, "frontier", fk
 
         # 2. remembered frontiers: cost to get there + straight distance to the survivor
         if best is None and self.mem:
@@ -722,8 +766,7 @@ class Team1Agent(Agent):
                         self.banned.add(k)
                         continue
                 s = c + self._aim_dist(p, aim) + FLOOR_W * max(0.0, e["h"] - FLOOR_OK_M)
-                if self.terr < 0.01:                 # error 20: mac86's choice (a new approach missed the survivor)
-                    s += IG_W * max(0.0, 1.0 - e.get("n", IG_N) / IG_N)   # a crevice, not a passage mouth
+                s += IG_W * max(0.0, 1.0 - e.get("n", IG_N) / IG_N)   # a crevice, not a passage mouth
                 if np.linalg.norm(p - self.target) > self._search_r() + DWELL_R:   # not where the survivor is
                     near_t = float(dw_t[np.linalg.norm(dw_c - p, axis=1) < DWELL_R].sum())
                     s += DWELL_W * max(0.0, near_t - DWELL_S)
@@ -741,6 +784,15 @@ class Team1Agent(Agent):
                 self.goal_key = new_key
                 if keep_p is not None and keep_s < best_s + HYST_M:       # not clearly better: stay the course
                     best, self.goal_key = keep_p, prev_key
+        if best is None:
+            self.skips = []                      # nowhere left to go: look at the dropped places again
+        if kind != "search" or best is None:
+            self.leg = None
+        elif self.leg is None or np.linalg.norm(best - self.leg) > REVISIT_M:
+            self.leg = np.asarray(best, float).copy()
+            self.legs.append(self.leg)
+            if sum(np.linalg.norm(q - self.leg) <= REVISIT_M for q in self.legs) >= REVISIT_N:
+                self.skips.append(self.leg)          # going round in circles
         self.goal, self.goal_kind = best, kind
         if kind != "frontier":
             self.goal_key = None                 # not chasing a frontier: no patience clock on an old one
@@ -773,7 +825,11 @@ class Team1Agent(Agent):
         d = np.asarray(p) - aim
         dxy = max(0.0, float(np.hypot(d[0], d[1])) - self.terr)
         dz = max(0.0, abs(float(d[2])) - self.terr)
-        return float(np.hypot(dxy, DZ_W * dz))
+        return float(np.hypot(dxy, (1.0 + (DZ_W - 1.0) * self._nearness(dxy)) * dz))
+
+    def _nearness(self, dxy):
+        """1 near the survivor (across), 0 far from it."""
+        return float(np.clip((DZ_FAR_M - dxy) / (DZ_FAR_M - DZ_NEAR_M), 0.0, 1.0))
 
     def _seen(self, c):
         """Which of the places c the detector has had in view (horizontal cone, no line-of-sight test)."""
@@ -790,8 +846,83 @@ class Team1Agent(Agent):
             out[k:k + 2000] = np.any((dist < SEE_M) & ((h * fwd[None]).sum(2) > cos_lim), axis=1)
         return out
 
+    def _onward(self, win, pos, t, beat):
+        """The frontier inside the search ball worth more per second than beat (what the map offers), or None."""
+        if self.search_t is None and beat <= 0.0:
+            return None                              # nothing on the map to search yet: the search has not begun
+        self.search_t = t if self.search_t is None else self.search_t
+        if t - self.search_t > ONWARD_S:
+            return None
+        key, top, gdist = None, beat, None
+        looked = cKDTree(np.array(self.looks)[:, :3]) if self.looks else None
+        for k, e in list(self.mem.items()):
+            p = e["p"]
+            if np.linalg.norm(p - pos) < NEAR_M:
+                del self.mem[k]
+                self.banned.add(k)
+                continue
+            i = win.index(p)
+            if e["h"] > RATE_H or np.linalg.norm(p - self.target) > self._search_r():
+                continue
+            if i is not None and win.inner(p, 1):
+                c = float(win.g[tuple(i)])
+            else:                                    # outside the window: along the track
+                if gdist is None:
+                    here = self._nearest_crumb(pos)
+                    gdist = self._graph(here)[0] if here is not None else []
+                if e["crumb"] is None or not len(gdist) or e["fails"] > 0:
+                    continue
+                c = float(gdist[e["crumb"]] + np.linalg.norm(p - self.crumbs[e["crumb"]]))
+            if not np.isfinite(c):
+                if win.inner(p, 3):                  # well inside the window and not reached: no way there
+                    e["fails"] += 1
+                    if e["fails"] >= MEM_FAILS:
+                        del self.mem[k]
+                        self.banned.add(k)
+                continue
+            if k == self.goal_key:                   # same patience as any frontier we chase
+                if self.chase[0] != k or c < self.chase[1] - 0.5:
+                    self.chase = (k, c, t)
+                elif t - self.chase[2] > GOAL_PATIENCE_S:
+                    del self.mem[k]
+                    self.banned.add(k)
+                    continue
+            new = 1.0 if looked is None else float(np.clip((looked.query(p)[0] - NEAR_M) / (SEE_M - NEAR_M), 0.0, 1.0))
+            r = new * RATE_NEW * min(1.0, e["n"] / IG_N) / (c / (T_VXY * WIN_G) + RATE_T0) * (RATE_KEEP if k == self.goal_key else 1.0)
+            if r > top:
+                key, top = k, r
+        return key
+
+    def _faced(self, win, cells, idx):
+        """Which of the window's voxels (centres cells, indices idx) the detector has had in its cone, in free line."""
+        keys = [tuple(k) for k in (idx + win.cmin).tolist()]
+        done = np.array([k in self.seen_vox for k in keys], bool)
+        fresh = np.array([k not in self.tried_vox for k in keys], bool)   # new on the map: check the old looks too
+        for n, (x, y, z, yaw) in enumerate(self.looks):
+            old = n < self.looks_done
+            if old and not fresh.any():
+                continue
+            p = np.array([x, y, z])
+            d = cells - p
+            r = np.linalg.norm(d, axis=1)
+            h = np.hypot(d[:, 0], d[:, 1]) + 1e-9
+            c = np.flatnonzero(~done & (fresh | (not old)) & (r < SEE_M) & ((d[:, 0] * np.cos(yaw) + d[:, 1] * np.sin(yaw)) / h > np.cos(np.radians(SEE_DEG)))
+                               & (np.abs(d[:, 2]) < r * np.sin(np.radians(SEE_DEG))))
+            if len(c) == 0:
+                continue
+            t = np.arange(0.1, 0.9, 0.08)[None, :, None]
+            q = VoxelMap.cell(p + d[c][:, None, :] * t) - win.cmin
+            inside = np.all((q >= 0) & (q < win.size), axis=2)
+            q = np.clip(q, 0, win.size - 1)
+            free = ~(win.occ[tuple(q.reshape(-1, 3).T)].reshape(inside.shape) & inside).any(axis=1)
+            done[c[free]] = True
+        self.looks_done = len(self.looks)
+        self.tried_vox.update(keys)
+        self.seen_vox.update(k for k, s in zip(keys, done) if s)
+        return done
+
     def _search_r(self):
-        return max(SEARCH_MIN_M, self.terr)
+        return max(SEARCH_MIN_M, self.terr + EDGE_M if self.terr > 0.0 else 0.0)
 
     def _searching(self):
         return self.terr > 0.0 or self.target_done
@@ -802,7 +933,7 @@ class Team1Agent(Agent):
         ties). With weight 1 the crumb we are at always won: a 6-connected grid path is longer than the track."""
         i = win.index(goal)
         if i is not None and np.isfinite(win.g[tuple(i)]):
-            return win.smooth(win.path_to(i))
+            return win.path_to(i)
         there = self._nearest_crumb(goal)
         if there is None:
             return None
@@ -818,7 +949,7 @@ class Team1Agent(Agent):
             if sc < best_s:
                 best, best_s = j, sc
         if best is not None:
-            path = win.smooth(win.path_to(best))
+            path = win.path_to(best)
             if np.linalg.norm(path[-1] - pos) > 1.5:
                 return path
         # No crumb leads on (e.g. up a shaft we have not flown yet): the reached cell nearest the goal.
@@ -829,7 +960,7 @@ class Team1Agent(Agent):
             dg = np.linalg.norm(ctr - goal, axis=1)
             j = int(np.argmin(dg + ROUTE_G_W * win.g[tuple(idx.T)]))
             if dg[j] < np.linalg.norm(pos - goal) - 1.0 and np.linalg.norm(ctr[j] - pos) > 1.5:
-                return win.smooth(win.path_to(idx[j]))
+                return win.path_to(idx[j])
         if best is not None:
             return None
         near = self._nearest_crumb(pos)
@@ -863,66 +994,20 @@ class Team1Agent(Agent):
                 j = c + d
                 if np.all(j > 0) and np.all(j < size - 1) and not occ[tuple(j)]:
                     pas[tuple(j)] = True
-        flat = np.flatnonzero(pas.reshape(-1))
-        node = np.full(pas.size, -1, np.int64)
-        node[flat] = np.arange(len(flat))
         track = np.ones(tuple(size), bool)
-        ci = VoxelMap.cell(C) - cmin
-        track[tuple(ci.T)] = False
-        dtrack = ndimage.distance_transform_edt(track).reshape(-1)[flat] * RES
-        cost = ((1.0 + GLOBAL_CENTRE_W / np.maximum(clear.reshape(-1)[flat], 1.0))
-                * (1.0 + TRACK_W * np.maximum(0.0, dtrack - TRACK_FAR_M))) * RES
-        strides = np.array([size[1] * size[2], size[2], 1])
-        rows, cols, w = [], [], []
-        for d in NB6[::2]:                     # +x, +y, +z neighbours (the graph is undirected)
-            nb = node[flat + int(d @ strides)]
-            ok = nb >= 0
-            rows.append(np.arange(len(flat))[ok]); cols.append(nb[ok])
-            w.append(0.5 * (cost[ok] + cost[nb[ok]]))
-        G = coo_matrix((np.concatenate(w), (np.concatenate(rows), np.concatenate(cols))),
-                       shape=(len(flat), len(flat))).tocsr()
-        ns = node[int(np.ravel_multi_index(tuple(s), size))]
-        if ns < 0:
+        track[tuple((VoxelMap.cell(C) - cmin).T)] = False
+        off = ndimage.distance_transform_edt(track) * RES
+        if not pas[tuple(s)]:
             return None
-        dist, pred = cs_dijkstra(G, directed=False, indices=int(ns), return_predecessors=True)
+        g, par = time_search(pas, slowdown(clear) * (1.0 + TRACK_W * np.maximum(0.0, off - TRACK_FAR_M)), s)
         # goal: the first breadcrumb, else the earliest breadcrumb the search reached
-        goal = -1
         for c in C:
             j = idx(c)
             if np.all(j >= 0) and np.all(j < size):
-                n = node[int(np.ravel_multi_index(tuple(j), size))]
-                if n >= 0 and np.isfinite(dist[n]):
-                    goal = n
-                    break
-        if goal < 0:
-            return None
-        chain = []
-        while goal >= 0:
-            chain.append(goal)
-            goal = pred[goal]
-        cells = np.array(np.unravel_index(flat[np.array(chain[::-1])], size)).T
-        raw = VoxelMap.centre(cells + cmin)
-        rc = clear[tuple(cells.T)]
-        def ok(i, j):                          # straight leg i -> j keeps the clearance the raw path keeps
-            need = min(SMOOTH_CLEAR_V, float(rc[i:j + 1].min()))
-            n = int(np.linalg.norm(raw[j] - raw[i]) / (RES * 0.5)) + 2
-            q = VoxelMap.cell(raw[i] + (raw[j] - raw[i]) * np.linspace(0, 1, n)[:, None]) - cmin
-            if np.any(q < 0) or np.any(q >= size):
-                return False
-            q = tuple(q.T)
-            return bool(np.all(pas[q] & (clear[q] >= need)))
-        out, i = [pos.copy(), raw[0]], 0
-        while i < len(raw) - 1:
-            j, best, miss = i + 1, i + 1, 0
-            while j < len(raw) and miss < SMOOTH_LOOK:
-                if ok(i, j):
-                    best, miss = j, 0
-                else:
-                    miss += 1
-                j += 1
-            out.append(raw[best])
-            i = best
-        return np.array(out)
+                v = int(np.ravel_multi_index(tuple(j), size))
+                if np.isfinite(g[v]):
+                    return np.vstack([pos, straighten(chain(par, v, size), cmin, pas, clear)])
+        return None
 
     def _follow_home(self, pos, win=None):
         """Path = the rest of the whole-map return path from our segment on it (searched a little ahead of the
@@ -955,7 +1040,7 @@ class Team1Agent(Agent):
                     if jj is not None:
                         m_best, j_best = m, jj
             if m_best is not None:
-                head = win.smooth(win.path_to(j_best))
+                head = win.path_to(j_best)
                 self.path = np.vstack([head, P[m_best + 1:]]) if m_best + 1 < len(P) else head
         return True
 
@@ -993,7 +1078,7 @@ class Team1Agent(Agent):
             return out
         if best is not None:
             tail = [self.crumbs[c] for c in chain_from(bc)[1:1 + HOME_TAIL]]
-            head = win.smooth(win.path_to(best))
+            head = win.path_to(best)
             self.path = np.vstack([head] + ([np.array(tail)] if tail else []))
             return
         chain = chain_from(here)
@@ -1292,10 +1377,6 @@ class Team1Agent(Agent):
         at_goal = self.phase == "explore" and self.goal_kind == "target" and self.goal is not None \
             and np.hypot(*(np.asarray(self.goal) - pos)[:2]) < 4.0
         open_alt = OPEN_ALT_GOAL if at_goal else OPEN_ALT
-        self.hold_t = None if not at_goal else obs.t if self.hold_t is None else self.hold_t
-        if at_goal and self.survivor is None and obs.t - self.hold_t > HOLD_S:
-            self.target_done = True
-            self.next_plan = 0.0
         if self.phase in ("explore", "back") and rd < open_alt and v[2] < 0.3 and not rock_above \
                 and not any(self.map.value(pos + [0, 0, h]) >= OCC_T for h in np.arange(1.0, OPEN_H + 0.1, 0.5)):
             v[2] = max(v[2], OPEN_VZ if rd < open_alt - 0.4 else 0.0)   # open above: stay up
@@ -1307,7 +1388,8 @@ class Team1Agent(Agent):
             v[2] = min(v[2], CLOSE_CLIMB_V if near >= CLOSE_STOP_M else 0.0)   # climbing into rock the LiDAR cannot see above: hard hits
         if v[2] > VZ_BLIND and self.phase != "home":
             above = [self.map.value(pos + [0, 0, h]) for h in (0.75, 1.25)]
-            if any(a > FREE_T for a in above):
+            if any(a > FREE_T for a in above) and not (self.vxy >= SLANT_V and np.hypot(v[0], v[1]) >= SLANT_V and all(
+                    self.map.value(pos + v * s + [0, 0, h]) <= FREE_T for s in (0.3, 0.6, 0.9) for h in (0.0, 0.5))):
                 if v[2] >= 2 * VZ_BLIND and np.hypot(v[0], v[1]) < LEAN_V:
                     v[:2] += LEAN_V * self._lean_dir(pos)
                 v[2] = VZ_BLIND
@@ -1316,6 +1398,34 @@ class Team1Agent(Agent):
 
         if self.phase == "home" and self.touch:
             v[2] = -HOLD_VZ if self.pressed else (DIVE_UP if vz_now < -TOUCH_VZ - DIVE_DV else -TOUCH_VZ)                         # past the floor rules above, against the ground effect
+        off = np.abs(np.asarray(self.goal) - pos) if self.goal is not None else np.full(3, np.inf)
+        if self.phase == "explore" and self.goal_kind in ("target", "search") \
+                and np.hypot(off[0], off[1]) < HOLD_M and off[2] < HOLD_DZ_M:
+            self.hold_t = obs.t if self.hold_t is None else self.hold_t
+            if obs.t - self.hold_t > (HOLD_S if self.goal_kind == "target" else HOLD_SEARCH_S):
+                if self.goal_kind == "search":
+                    self.skips.append(np.asarray(self.goal, float).copy())
+                elif self.survivor is None:
+                    self.target_done = True
+                else:
+                    self.too_far = True
+                self.hold_t, self.next_plan = None, 0.0
+        else:
+            self.hold_t = None
+        if self.phase == "explore" and self.survivor is None and self._searching() \
+                and np.linalg.norm(self.target - pos) < self._search_r() + SEE_M:
+            if self.stay_p is None or np.linalg.norm(pos - self.stay_p) > STAY_M:
+                self.stay_p, self.stay_t = pos.copy(), obs.t
+            elif obs.t - self.stay_t > STAY_S:
+                self.skips.append(pos.copy())
+                if self.goal is not None:
+                    self.skips.append(np.asarray(self.goal, float).copy())
+                if self.goal_key in self.mem:
+                    del self.mem[self.goal_key]
+                    self.banned.add(self.goal_key)
+                self.stay_t, self.next_plan = obs.t, 0.0
+        else:
+            self.stay_p = None
         yaw_rate = 0.0
         to_t = self.target - pos
         if self.phase == "explore" and self.survivor is None and not self.target_done                 and np.linalg.norm(to_t) < 8.0:
