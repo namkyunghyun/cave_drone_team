@@ -41,3 +41,8 @@ credentials*.json
 Thumbs.db
 *.tmp
 *.log.tmp
+
+# vision-fsd
+.venv/
+out/
+*.pt
