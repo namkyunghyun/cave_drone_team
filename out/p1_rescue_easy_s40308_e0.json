@@ -1,0 +1,24 @@
+{
+ "success": false,
+ "lap_time_s": null,
+ "rescued_at_s": {},
+ "crashed": [],
+ "crash_cause": {},
+ "out_of_course": [],
+ "battery_dead": [],
+ "collisions": [
+  0
+ ],
+ "worst_hit_ms": [
+  0.0
+ ],
+ "time_s": 20.0,
+ "끝난 단계": "explore",
+ "비행 시간": 20.0,
+ "거리 오차 중앙(%)": 12.1,
+ "날아간 거리(m)": 50.8,
+ "truth": false,
+ "vo": true,
+ "기억 사용": 0,
+ "위치 오차 최대(m)": 2.2
+}

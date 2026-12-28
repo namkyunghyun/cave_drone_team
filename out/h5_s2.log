@@ -1,0 +1,8 @@
+pybullet build time: Dec 12 2026 15:06:38
+/Users/namkyunghyun/cave_drone_vision/vision/fly_camera.py:82: RuntimeWarning: invalid value encountered in subtract
+  errs.append(np.median(np.abs(r - t)[near] / t[near]) if near.any() else np.nan)
+   0초 enter    위치 [0.  0.  1.5] 목표까지 281 m 위치오차 0.3 m 방향오차 0.0도 부딪힘 0 거리오차 6% (실제 7초)
+  20초 explore  위치 [18.8  1.8  4.2] 목표까지 273 m 위치오차 1.6 m 방향오차 0.5도 부딪힘 1 거리오차 11% (실제 114초)
+  40초 explore  위치 [58.3 -6.4  2.5] 목표까지 249 m 위치오차 3.1 m 방향오차 2.5도 부딪힘 2 거리오차 24% (실제 225초)
+{"success": false, "lap_time_s": null, "rescued_at_s": {}, "crashed": [], "crash_cause": {}, "out_of_course": [], "battery_dead": [], "collisions": [2], "worst_hit_ms": [1.42], "time_s": 45.0, "끝난 단계": "explore", "비행 시간": 45.0, "거리 오차 중앙(%)": 14.2, "날아간 거리(m)": 101.1, "truth": false, "vo": true, "person": true, "사람을 본 횟수": 0, "처음 본 때": null, "바위에 붙음": 5, "길 잃음": 16, "겹침 5%": 0.7, "기억 사용": 0, "위치 오차 최대(m)": 3.5}
+argv[0]=

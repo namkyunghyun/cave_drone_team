@@ -1,0 +1,21 @@
+{
+ "success": false,
+ "lap_time_s": null,
+ "rescued_at_s": {},
+ "crashed": [],
+ "crash_cause": {},
+ "out_of_course": [],
+ "battery_dead": [],
+ "collisions": [
+  1
+ ],
+ "worst_hit_ms": [
+  0.42
+ ],
+ "time_s": 341.8,
+ "끝난 단계": "home",
+ "비행 시간": 341.8,
+ "거리 오차 중앙(%)": 21.2,
+ "날아간 거리(m)": 839.3,
+ "truth": false
+}

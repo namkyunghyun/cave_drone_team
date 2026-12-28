@@ -1,0 +1,3 @@
+pybullet build time: Dec 12 2026 15:06:38
+/Users/namkyunghyun/cave_drone_vision/data/flight_rescue_easy_s40308_e0.npz 2799 {"lap_time_s": 279.9, "success": true, "worst_hit_ms": [0.37], "time_s": 279.9}
+argv[0]=

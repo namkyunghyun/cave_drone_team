@@ -1,0 +1,31 @@
+{
+ "success": true,
+ "lap_time_s": 367.7,
+ "rescued_at_s": {
+  "0": 183.7
+ },
+ "crashed": [],
+ "crash_cause": {},
+ "out_of_course": [],
+ "battery_dead": [],
+ "collisions": [
+  11
+ ],
+ "worst_hit_ms": [
+  1.31
+ ],
+ "time_s": 367.7,
+ "끝난 단계": "home",
+ "비행 시간": 367.7,
+ "거리 오차 중앙(%)": 15.5,
+ "날아간 거리(m)": 900.3,
+ "truth": false,
+ "vo": true,
+ "person": true,
+ "사람을 본 횟수": 59,
+ "처음 본 때": 180.3,
+ "길 잃음": 12,
+ "겹침 5%": 0.67,
+ "기억 사용": 1536,
+ "위치 오차 최대(m)": 26.7
+}
